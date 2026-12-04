@@ -1,4 +1,4 @@
-import { ChevronDown, Download, LayoutTemplate, Upload, X } from 'lucide-react';
+import { ChevronDown, Download, FileCode2, LayoutTemplate, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ExportDatasetFormat } from './DispatchLedgerTable';
 
@@ -11,6 +11,7 @@ interface TemplatesModalProps {
   onSelectTemplate: (templateId: 'blank' | 'case_study_1') => void | Promise<void>;
   onImportFile: (file: File) => void | Promise<void>;
   onExportDataset: (format: ExportDatasetFormat) => void;
+  onExportDeliverableHtml: () => void | Promise<void>;
   onClose: () => void;
 }
 
@@ -51,10 +52,12 @@ export function TemplatesModal({
   onSelectTemplate,
   onImportFile,
   onExportDataset,
+  onExportDeliverableHtml,
   onClose,
 }: TemplatesModalProps) {
   const [pendingTemplate, setPendingTemplate] = useState<ProjectTemplateId>(activeTemplate);
   const [isApplying, setIsApplying] = useState(false);
+  const [isExportingHtml, setIsExportingHtml] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [selectedExportFormat, setSelectedExportFormat] = useState<ExportDatasetFormat>('xlsx');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -64,6 +67,7 @@ export function TemplatesModal({
     if (isOpen) {
       setPendingTemplate(activeTemplate);
       setIsApplying(false);
+      setIsExportingHtml(false);
     } else {
       setExportMenuOpen(false);
     }
@@ -119,6 +123,17 @@ export function TemplatesModal({
     setSelectedExportFormat(format);
     setExportMenuOpen(false);
     onExportDataset(format);
+  };
+
+  const handleExportDeliverable = async () => {
+    if (isExportingHtml) return;
+    setExportMenuOpen(false);
+    setIsExportingHtml(true);
+    try {
+      await onExportDeliverableHtml();
+    } finally {
+      setIsExportingHtml(false);
+    }
   };
 
   return (
@@ -333,14 +348,37 @@ export function TemplatesModal({
                         .csv
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isExportingHtml}
+                      onClick={() => void handleExportDeliverable()}
+                      className="w-full px-3 py-2 text-left font-mono text-[10.5px] uppercase tracking-[0.05em] text-[#111113] dark:text-[#f2efeb] hover:bg-[#ff4d00] hover:text-[#f2efeb] disabled:opacity-50 transition-colors flex items-center justify-between cursor-pointer group"
+                    >
+                      <span>Client Deliverable</span>
+                      <span className="text-[rgba(17,17,19,0.55)] dark:text-[rgba(242,239,235,0.65)] group-hover:text-[#f2efeb]">
+                        .html
+                      </span>
+                    </button>
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                disabled={isExportingHtml}
+                onClick={() => void handleExportDeliverable()}
+                title="Export a self-contained, read-only offline HTML deliverable for customers"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[rgba(17,17,19,0.08)] dark:bg-[rgba(242,239,235,0.12)] hover:bg-[#ff4d00] hover:text-[#f2efeb] dark:hover:bg-[#ff4d00] disabled:opacity-60 text-[#111113] dark:text-[#f2efeb] font-mono text-[10.5px] font-bold uppercase tracking-[0.06em] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d00]"
+              >
+                <FileCode2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{isExportingHtml ? 'EXPORTING...' : 'CLIENT HTML'}</span>
+              </button>
             </div>
 
-            <p className="font-mono text-[10px] text-[rgba(17,17,19,0.62)] dark:text-[rgba(242,239,235,0.56)] leading-snug max-w-[440px]">
-              Export captures all configuration parameters, secondary settings, financial/tariff
-              rates, and 30-min load data. Import restores exact state.
+            <p className="font-mono text-[10px] text-[rgba(17,17,19,0.62)] dark:text-[rgba(242,239,235,0.56)] leading-snug max-w-[460px]">
+              Export captures full project state (.xlsx/.json/.csv) or packages a self-contained,
+              read-only offline .html deliverable for customers.
             </p>
           </div>
 

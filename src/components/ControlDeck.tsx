@@ -38,6 +38,7 @@ interface ControlDeckProps {
   autoSizePreview: AutoSizeResult;
   datasetSummary: DatasetSimulationSummary;
   activeView: StageView;
+  readOnly?: boolean;
   financialConfig: FinancialConfig;
   financialAnalysis: FinancialAnalysisResult;
   onChangeFinancialConfig: (patch: Partial<FinancialConfig>) => void;
@@ -63,6 +64,7 @@ interface SliderParamRowProps {
   step: number;
   unit: string;
   isLocked: boolean;
+  readOnly?: boolean;
   onToggleLock: () => void;
   onChange: (val: number) => void;
 }
@@ -78,6 +80,7 @@ function SliderParamRow({
   step,
   unit,
   isLocked,
+  readOnly = false,
   onToggleLock,
   onChange,
 }: SliderParamRowProps) {
@@ -99,8 +102,10 @@ function SliderParamRow({
       ? Math.min(inputMax, Math.ceil(value / 500) * 500)
       : baseSliderMax;
 
+  const isInputDisabled = readOnly || isLocked;
+
   const handleInputChange = (raw: string) => {
-    if (isLocked) return;
+    if (isInputDisabled) return;
     setDraft(raw);
     const parsed = parseFloat(raw);
     if (!Number.isNaN(parsed) && Number.isFinite(parsed)) {
@@ -111,7 +116,7 @@ function SliderParamRow({
   };
 
   const commitDraft = () => {
-    if (isLocked) {
+    if (isInputDisabled) {
       setDraft(value.toFixed(0));
       return;
     }
@@ -126,12 +131,16 @@ function SliderParamRow({
   };
 
   const sliderValue = Math.min(effectiveSliderMax, Math.max(effectiveSliderMin, value));
-  const sliderDisabled = isLocked || effectiveSliderMax <= effectiveSliderMin;
+  const sliderDisabled = isInputDisabled || effectiveSliderMax <= effectiveSliderMin;
 
   return (
     <div className="py-2 border-b border-[rgba(17,17,19,0.08)] dark:border-[rgba(242,239,235,0.08)]">
       {/* Top Line: Label (left) + Editable Numeric Input + Lock/Unlock Button (right) */}
-      <div className="grid grid-cols-[minmax(0,1fr)_86px_26px] items-center gap-x-1.5">
+      <div
+        className={`grid items-center gap-x-1.5 ${
+          readOnly ? 'grid-cols-[minmax(0,1fr)_86px]' : 'grid-cols-[minmax(0,1fr)_86px_26px]'
+        }`}
+      >
         <label
           htmlFor={id}
           title={label}
@@ -142,21 +151,28 @@ function SliderParamRow({
 
         <div
           className={`flex items-center justify-end gap-1 px-1.5 py-1 border transition-colors ${
-            isLocked
-              ? 'bg-black/[0.03] dark:bg-white/[0.03] border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] opacity-80'
+            isInputDisabled
+              ? 'bg-black/[0.03] dark:bg-white/[0.03] border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] opacity-85 cursor-not-allowed'
               : 'bg-white dark:bg-[#111113] border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] focus-within:border-[#ff4d00]'
           }`}
         >
+          {readOnly && (
+            <Lock
+              className="w-2.5 h-2.5 text-[rgba(17,17,19,0.48)] dark:text-[rgba(242,239,235,0.48)] shrink-0"
+              aria-hidden="true"
+            />
+          )}
           <input
             id={id}
             type="number"
             min={effectiveInputMin}
             max={inputMax}
             step={step}
-            disabled={isLocked}
+            disabled={isInputDisabled}
+            readOnly={isInputDisabled}
             value={draft}
             onFocus={(e) => {
-              if (isLocked) return;
+              if (isInputDisabled) return;
               setIsFocused(true);
               e.currentTarget.select();
             }}
@@ -166,6 +182,7 @@ function SliderParamRow({
               commitDraft();
             }}
             onKeyDown={(e) => {
+              if (isInputDisabled) return;
               if (e.key === 'Enter') {
                 commitDraft();
                 e.currentTarget.blur();
@@ -181,28 +198,30 @@ function SliderParamRow({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleLock}
-          aria-pressed={isLocked}
-          aria-label={isLocked ? `Unlock ${label}` : `Lock ${label}`}
-          title={
-            isLocked
-              ? `${label} locked — fixed value & slider position. Click to unlock.`
-              : `${label} unlocked — auto-updates dynamically. Click to lock.`
-          }
-          className={`w-[26px] h-[26px] flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
-            isLocked
-              ? 'bg-[#ff4d00] border-[#ff4d00] text-[#f2efeb] hover:bg-[#e04400]'
-              : 'bg-white dark:bg-[#111113] border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] text-[rgba(17,17,19,0.52)] dark:text-[rgba(242,239,235,0.5)] hover:border-[#ff4d00] hover:text-[#ff4d00]'
-          }`}
-        >
-          {isLocked ? (
-            <Lock className="w-3 h-3" aria-hidden="true" />
-          ) : (
-            <Unlock className="w-3 h-3" aria-hidden="true" />
-          )}
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={onToggleLock}
+            aria-pressed={isLocked}
+            aria-label={isLocked ? `Unlock ${label}` : `Lock ${label}`}
+            title={
+              isLocked
+                ? `${label} locked — fixed value & slider position. Click to unlock.`
+                : `${label} unlocked — auto-updates dynamically. Click to lock.`
+            }
+            className={`w-[26px] h-[26px] flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
+              isLocked
+                ? 'bg-[#ff4d00] border-[#ff4d00] text-[#f2efeb] hover:bg-[#e04400]'
+                : 'bg-white dark:bg-[#111113] border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] text-[rgba(17,17,19,0.52)] dark:text-[rgba(242,239,235,0.5)] hover:border-[#ff4d00] hover:text-[#ff4d00]'
+            }`}
+          >
+            {isLocked ? (
+              <Lock className="w-3 h-3" aria-hidden="true" />
+            ) : (
+              <Unlock className="w-3 h-3" aria-hidden="true" />
+            )}
+          </button>
+        )}
       </div>
 
       {/* Horizontal Range Slider + Min/Max Track Labels */}
@@ -216,14 +235,14 @@ function SliderParamRow({
           value={sliderValue}
           aria-label={`${label} slider`}
           onChange={(e) => {
-            if (isLocked) return;
+            if (isInputDisabled) return;
             const next = parseFloat(e.target.value);
             if (!Number.isNaN(next) && Number.isFinite(next)) {
               onChange(next);
             }
           }}
           className={`sim-slider block w-full ${
-            isLocked ? 'opacity-55' : ''
+            isInputDisabled ? 'opacity-55 pointer-events-none' : ''
           }`}
         />
         <div className="flex items-center justify-between font-mono tabular-nums text-[10px] text-[rgba(17,17,19,0.58)] dark:text-[rgba(242,239,235,0.54)]">
@@ -435,6 +454,7 @@ export function ControlDeck({
   autoSizePreview,
   datasetSummary,
   activeView,
+  readOnly = false,
   financialConfig,
   financialAnalysis,
   onChangeFinancialConfig,
@@ -452,6 +472,7 @@ export function ControlDeck({
     CHARGING_MODES.find((m) => m.value === params.chargingStrategy) ?? CHARGING_MODES[0];
 
   const handleSelectCapexPreset = (presetId: CapexPresetId) => {
+    if (readOnly) return;
     if (presetId === 'custom') {
       onChangeFinancialConfig({
         capexPreset: 'custom',
@@ -469,7 +490,7 @@ export function ControlDeck({
   };
 
   const handleManualCapexChange = (val: number) => {
-    if (financialConfig.capexPreset !== 'custom') return;
+    if (readOnly || financialConfig.capexPreset !== 'custom') return;
     onChangeFinancialConfig({
       capexPreset: 'custom',
       manualCapexRm: val,
@@ -477,12 +498,20 @@ export function ControlDeck({
   };
 
   const handleSelectTariff = (tariffId: TnbTariffId) => {
+    if (readOnly) return;
     onChangeFinancialConfig({ tariffId });
   };
 
   const selectedCapexDropdownValue: 'bess' | 'hybrid' | 'custom' =
     financialConfig.capexPreset === 'turnkey' ? 'hybrid' : financialConfig.capexPreset;
   const isCapexAutoScaled = selectedCapexDropdownValue !== 'custom';
+  const selectedCapexLabel =
+    CAPEX_PRESET_OPTIONS.find((opt) => opt.value === selectedCapexDropdownValue)?.label ?? 'CUSTOM';
+  const selectedTariffLabel =
+    financialConfig.tariffId === 'custom'
+      ? 'CUSTOM TARIFF'
+      : TNB_TARIFF_SCHEDULES.find((s) => s.id === financialConfig.tariffId)?.shortLabel.toUpperCase() ??
+        financialConfig.tariffId.toUpperCase();
 
   return (
     <aside
@@ -496,15 +525,17 @@ export function ControlDeck({
             <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.09em] text-[#111113] dark:text-[#f2efeb]">
               CONFIGURATION
             </h2>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              title="Open secondary simulation parameters"
-              className="w-[84px] inline-flex items-center justify-center gap-1 px-2 py-1 bg-[rgba(17,17,19,0.08)] dark:bg-[rgba(242,239,235,0.1)] hover:bg-[#ff4d00] text-[#111113] dark:text-[#f2efeb] hover:text-[#f2efeb] font-mono text-[10px] font-bold uppercase tracking-[0.06em] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Settings className="w-3 h-3 shrink-0" aria-hidden="true" />
-              <span>SETTING</span>
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                title="Open secondary simulation parameters"
+                className="w-[84px] inline-flex items-center justify-center gap-1 px-2 py-1 bg-[rgba(17,17,19,0.08)] dark:bg-[rgba(242,239,235,0.1)] hover:bg-[#ff4d00] text-[#111113] dark:text-[#f2efeb] hover:text-[#f2efeb] font-mono text-[10px] font-bold uppercase tracking-[0.06em] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Settings className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>SETTING</span>
+              </button>
+            )}
           </div>
 
           <div>
@@ -513,22 +544,36 @@ export function ControlDeck({
       <div className="grid grid-cols-2 gap-1 mb-2.5">
         <button
           type="button"
-          onClick={() => onChangeScope('all_days')}
-          className={`py-1.5 px-1.5 font-mono text-[10px] uppercase tracking-[0.03em] transition-colors cursor-pointer truncate ${
+          disabled={readOnly}
+          onClick={() => {
+            if (!readOnly) onChangeScope('all_days');
+          }}
+          className={`py-1.5 px-1.5 font-mono text-[10px] uppercase tracking-[0.03em] transition-colors truncate ${
+            readOnly ? 'cursor-default' : 'cursor-pointer'
+          } ${
             autoSizeScope === 'all_days'
               ? 'bg-[rgba(17,17,19,0.12)] dark:bg-[rgba(242,239,235,0.18)] text-[#111113] dark:text-[#f2efeb] font-bold border border-[rgba(17,17,19,0.3)] dark:border-[rgba(242,239,235,0.3)]'
-              : 'bg-white dark:bg-[#111113] text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.6)] border border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] hover:text-[#111113] dark:hover:text-[#f2efeb]'
+              : `bg-white dark:bg-[#111113] text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.6)] border border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] ${
+                  readOnly ? 'opacity-50' : 'hover:text-[#111113] dark:hover:text-[#f2efeb]'
+                }`
           }`}
         >
           ALL DAYS ({daysCount}D)
         </button>
         <button
           type="button"
-          onClick={() => onChangeScope('active_day')}
-          className={`py-1.5 px-1.5 font-mono text-[10px] uppercase tracking-[0.03em] transition-colors cursor-pointer truncate ${
+          disabled={readOnly}
+          onClick={() => {
+            if (!readOnly) onChangeScope('active_day');
+          }}
+          className={`py-1.5 px-1.5 font-mono text-[10px] uppercase tracking-[0.03em] transition-colors truncate ${
+            readOnly ? 'cursor-default' : 'cursor-pointer'
+          } ${
             autoSizeScope === 'active_day'
               ? 'bg-[rgba(17,17,19,0.12)] dark:bg-[rgba(242,239,235,0.18)] text-[#111113] dark:text-[#f2efeb] font-bold border border-[rgba(17,17,19,0.3)] dark:border-[rgba(242,239,235,0.3)]'
-              : 'bg-white dark:bg-[#111113] text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.6)] border border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] hover:text-[#111113] dark:hover:text-[#f2efeb]'
+              : `bg-white dark:bg-[#111113] text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.6)] border border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] ${
+                  readOnly ? 'opacity-50' : 'hover:text-[#111113] dark:hover:text-[#f2efeb]'
+                }`
           }`}
         >
           DAY: {activeDateLabel}
@@ -541,29 +586,39 @@ export function ControlDeck({
           <span className="font-mono text-[10.5px] uppercase tracking-[0.05em] text-[rgba(17,17,19,0.85)] dark:text-[rgba(242,239,235,0.82)]">
             Dispatch Mode
           </span>
-          <div className="relative w-full">
-            <select
-              aria-label="Dispatch Mode"
-              value={activeMode.value}
-              onChange={(e) => onChangeStrategy(e.target.value as ChargingStrategy)}
-              title="Select dispatch charging mode"
-              className="w-full appearance-none pl-2 pr-6 py-1 bg-white dark:bg-[#0c0c0e] border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] focus:border-[#ff4d00] focus:outline-none font-mono text-[10.5px] font-bold uppercase tracking-[0.03em] text-[#111113] dark:text-[#f2efeb] cursor-pointer transition-colors"
-            >
-              {CHARGING_MODES.map((mode) => (
-                <option
-                  key={mode.value}
-                  value={mode.value}
-                  className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
-                >
-                  {mode.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="w-3 h-3 shrink-0 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.65)]"
-              aria-hidden="true"
-            />
-          </div>
+          {readOnly ? (
+            <div className="flex items-center justify-between gap-1 px-2 py-1 bg-black/[0.03] dark:bg-white/[0.03] border border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] font-mono text-[10.5px] font-bold uppercase tracking-[0.03em] text-[rgba(17,17,19,0.78)] dark:text-[rgba(242,239,235,0.78)]">
+              <Lock
+                className="w-2.5 h-2.5 text-[rgba(17,17,19,0.48)] dark:text-[rgba(242,239,235,0.48)] shrink-0"
+                aria-hidden="true"
+              />
+              <span className="truncate">{activeMode.label}</span>
+            </div>
+          ) : (
+            <div className="relative w-full">
+              <select
+                aria-label="Dispatch Mode"
+                value={activeMode.value}
+                onChange={(e) => onChangeStrategy(e.target.value as ChargingStrategy)}
+                title="Select dispatch charging mode"
+                className="w-full appearance-none pl-2 pr-6 py-1 bg-white dark:bg-[#0c0c0e] border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] focus:border-[#ff4d00] focus:outline-none font-mono text-[10.5px] font-bold uppercase tracking-[0.03em] text-[#111113] dark:text-[#f2efeb] cursor-pointer transition-colors"
+              >
+                {CHARGING_MODES.map((mode) => (
+                  <option
+                    key={mode.value}
+                    value={mode.value}
+                    className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
+                  >
+                    {mode.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="w-3 h-3 shrink-0 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.65)]"
+                aria-hidden="true"
+              />
+            </div>
+          )}
         </div>
         <p className="text-[11px] text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.58)] leading-snug">
           {activeMode.desc}
@@ -583,6 +638,7 @@ export function ControlDeck({
           step={10}
           unit="kW"
           isLocked={sliderLocks.targetCapKw}
+          readOnly={readOnly}
           onToggleLock={() => onToggleLock('targetCapKw')}
           onChange={(v) => onChangePrimaryParam('targetCapKw', v)}
         />
@@ -598,6 +654,7 @@ export function ControlDeck({
           step={10}
           unit="kW"
           isLocked={sliderLocks.transformerLimitKw}
+          readOnly={readOnly}
           onToggleLock={() => onToggleLock('transformerLimitKw')}
           onChange={(v) => onChangePrimaryParam('transformerLimitKw', v)}
         />
@@ -614,6 +671,7 @@ export function ControlDeck({
           step={10}
           unit="kW"
           isLocked={sliderLocks.solarPeakKw}
+          readOnly={readOnly}
           onToggleLock={() => onToggleLock('solarPeakKw')}
           onChange={(v) => onChangePrimaryParam('solarPeakKw', v)}
         />
@@ -630,6 +688,7 @@ export function ControlDeck({
           step={1}
           unit="kWh"
           isLocked={sliderLocks.bessCapacityKwh}
+          readOnly={readOnly}
           onToggleLock={() => onToggleLock('bessCapacityKwh')}
           onChange={(v) => onChangePrimaryParam('bessCapacityKwh', v)}
         />
@@ -646,6 +705,7 @@ export function ControlDeck({
           step={1}
           unit="kW"
           isLocked={sliderLocks.bessPowerKw}
+          readOnly={readOnly}
           onToggleLock={() => onToggleLock('bessPowerKw')}
           onChange={(v) => onChangePrimaryParam('bessPowerKw', v)}
         />
@@ -804,15 +864,17 @@ export function ControlDeck({
             <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.09em] text-[#111113] dark:text-[#f2efeb]">
               FINANCIAL
             </h2>
-            <button
-              type="button"
-              onClick={onOpenRates}
-              title="Open unit cost rates & CAPEX auto-scale settings"
-              className="w-[84px] inline-flex items-center justify-center gap-1 px-2 py-1 bg-[rgba(17,17,19,0.08)] dark:bg-[rgba(242,239,235,0.1)] hover:bg-[#ff4d00] text-[#111113] dark:text-[#f2efeb] hover:text-[#f2efeb] font-mono text-[10px] font-bold uppercase tracking-[0.06em] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3 h-3 shrink-0" aria-hidden="true" />
-              <span>RATES</span>
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={onOpenRates}
+                title="Open unit cost rates & CAPEX auto-scale settings"
+                className="w-[84px] inline-flex items-center justify-center gap-1 px-2 py-1 bg-[rgba(17,17,19,0.08)] dark:bg-[rgba(242,239,235,0.1)] hover:bg-[#ff4d00] text-[#111113] dark:text-[#f2efeb] hover:text-[#f2efeb] font-mono text-[10px] font-bold uppercase tracking-[0.06em] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>RATES</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-col">
@@ -824,29 +886,39 @@ export function ControlDeck({
               >
                 CAPEX &amp; OPERATING
               </label>
-              <div className="relative w-full">
-                <select
-                  id="ctrl-capex-preset"
-                  aria-label="CAPEX and Operating preset"
-                  value={selectedCapexDropdownValue}
-                  onChange={(e) => handleSelectCapexPreset(e.target.value as CapexPresetId)}
-                  className="w-full appearance-none pl-2 pr-6 py-1 bg-white dark:bg-[#0c0c0e] border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] focus:border-[#ff4d00] focus:outline-none font-mono text-[10.5px] font-bold uppercase tracking-[0.03em] text-[#111113] dark:text-[#f2efeb] cursor-pointer transition-colors"
-                >
-                  {CAPEX_PRESET_OPTIONS.map((opt) => (
-                    <option
-                      key={opt.value}
-                      value={opt.value}
-                      className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
-                    >
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="w-3 h-3 shrink-0 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.65)]"
-                  aria-hidden="true"
-                />
-              </div>
+              {readOnly ? (
+                <div className="flex items-center justify-between gap-1 px-2 py-1 bg-black/[0.03] dark:bg-white/[0.03] border border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] font-mono text-[10.5px] font-bold uppercase tracking-[0.03em] text-[rgba(17,17,19,0.78)] dark:text-[rgba(242,239,235,0.78)]">
+                  <Lock
+                    className="w-2.5 h-2.5 text-[rgba(17,17,19,0.48)] dark:text-[rgba(242,239,235,0.48)] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{selectedCapexLabel}</span>
+                </div>
+              ) : (
+                <div className="relative w-full">
+                  <select
+                    id="ctrl-capex-preset"
+                    aria-label="CAPEX and Operating preset"
+                    value={selectedCapexDropdownValue}
+                    onChange={(e) => handleSelectCapexPreset(e.target.value as CapexPresetId)}
+                    className="w-full appearance-none pl-2 pr-6 py-1 bg-white dark:bg-[#0c0c0e] border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] focus:border-[#ff4d00] focus:outline-none font-mono text-[10.5px] font-bold uppercase tracking-[0.03em] text-[#111113] dark:text-[#f2efeb] cursor-pointer transition-colors"
+                  >
+                    {CAPEX_PRESET_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.value}
+                        value={opt.value}
+                        className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
+                      >
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="w-3 h-3 shrink-0 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.65)]"
+                    aria-hidden="true"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Row 2: TOTAL CAPEX */}
@@ -854,7 +926,9 @@ export function ControlDeck({
               <label
                 htmlFor="ctrl-capex-rm"
                 title={
-                  isCapexAutoScaled
+                  readOnly
+                    ? 'Fixed Total CAPEX (RM)'
+                    : isCapexAutoScaled
                     ? 'Auto-calculated from 01. CAPEX Unit Cost Assumptions & live sliders. Select CUSTOM under CAPEX & OPERATING to edit manually.'
                     : 'Enter custom Total CAPEX (RM)'
                 }
@@ -866,7 +940,9 @@ export function ControlDeck({
                 id="ctrl-capex-rm"
                 ariaLabel="Total CAPEX in RM"
                 title={
-                  isCapexAutoScaled
+                  readOnly
+                    ? 'Fixed Total CAPEX (RM)'
+                    : isCapexAutoScaled
                     ? 'Auto-calculated from 01. CAPEX Unit Cost Assumptions & live sliders. Select CUSTOM under CAPEX & OPERATING to edit manually.'
                     : 'Enter custom Total CAPEX (RM)'
                 }
@@ -875,7 +951,7 @@ export function ControlDeck({
                 min={0}
                 max={500000000}
                 step={10000}
-                disabled={isCapexAutoScaled}
+                disabled={readOnly || isCapexAutoScaled}
                 onChange={handleManualCapexChange}
               />
             </div>
@@ -893,7 +969,13 @@ export function ControlDeck({
               >
                 MATERIAL COST
               </label>
-              <div className="grid grid-cols-[minmax(0,1fr)_26px] items-center gap-x-1">
+              <div
+                className={
+                  readOnly
+                    ? 'w-full'
+                    : 'grid grid-cols-[minmax(0,1fr)_26px] items-center gap-x-1'
+                }
+              >
                 {financialConfig.materialCostAutoScale ? (
                   <CompactNumberInput
                     id="ctrl-material-cost-input"
@@ -904,6 +986,7 @@ export function ControlDeck({
                     step={1}
                     precision={Number.isInteger(financialConfig.materialCostPctOfCapex) ? 0 : 1}
                     unit="%"
+                    disabled={readOnly}
                     onChange={(v) =>
                       onChangeFinancialConfig({ materialCostPctOfCapex: v })
                     }
@@ -917,39 +1000,42 @@ export function ControlDeck({
                     min={0}
                     max={500000000}
                     step={10000}
+                    disabled={readOnly}
                     onChange={(v) =>
                       onChangeFinancialConfig({ manualMaterialCostRm: v })
                     }
                   />
                 )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChangeFinancialConfig(
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeFinancialConfig(
+                        financialConfig.materialCostAutoScale
+                          ? {
+                              materialCostAutoScale: false,
+                              manualMaterialCostRm: financialAnalysis.materialCostRm,
+                            }
+                          : {
+                              materialCostAutoScale: true,
+                            }
+                      )
+                    }
+                    aria-label={
                       financialConfig.materialCostAutoScale
-                        ? {
-                            materialCostAutoScale: false,
-                            manualMaterialCostRm: financialAnalysis.materialCostRm,
-                          }
-                        : {
-                            materialCostAutoScale: true,
-                          }
-                    )
-                  }
-                  aria-label={
-                    financialConfig.materialCostAutoScale
-                      ? 'Switch Material Cost unit to fixed RM amount'
-                      : 'Switch Material Cost unit to percentage of Total CAPEX'
-                  }
-                  title={
-                    financialConfig.materialCostAutoScale
-                      ? `Material Cost mode: % of CAPEX (${formatRm(financialAnalysis.materialCostRm, 0)}) — click to switch to RM`
-                      : 'Material Cost mode: Fixed RM — click to switch to % of CAPEX'
-                  }
-                  className="w-[26px] h-[26px] flex items-center justify-center border bg-white dark:bg-[#111113] border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] text-[#111113] dark:text-[#f2efeb] hover:border-[#ff4d00] hover:text-[#ff4d00] font-mono text-[10px] font-bold transition-colors cursor-pointer shrink-0"
-                >
-                  {financialConfig.materialCostAutoScale ? '%' : 'RM'}
-                </button>
+                        ? 'Switch Material Cost unit to fixed RM amount'
+                        : 'Switch Material Cost unit to percentage of Total CAPEX'
+                    }
+                    title={
+                      financialConfig.materialCostAutoScale
+                        ? `Material Cost mode: % of CAPEX (${formatRm(financialAnalysis.materialCostRm, 0)}) — click to switch to RM`
+                        : 'Material Cost mode: Fixed RM — click to switch to % of CAPEX'
+                    }
+                    className="w-[26px] h-[26px] flex items-center justify-center border bg-white dark:bg-[#111113] border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] text-[#111113] dark:text-[#f2efeb] hover:border-[#ff4d00] hover:text-[#ff4d00] font-mono text-[10px] font-bold transition-colors cursor-pointer shrink-0"
+                  >
+                    {financialConfig.materialCostAutoScale ? '%' : 'RM'}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -961,34 +1047,46 @@ export function ControlDeck({
               >
                 SAVINGS ATTRIBUTION
               </label>
-              <div className="relative w-full">
-                <select
-                  id="ctrl-savings-basis"
-                  aria-label="Savings Attribution"
-                  value={financialConfig.savingsBasis}
-                  onChange={(e) =>
-                    onChangeFinancialConfig({ savingsBasis: e.target.value as SavingsBasis })
-                  }
-                  className="w-full appearance-none pl-2 pr-6 py-1 bg-white dark:bg-[#0c0c0e] border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] focus:border-[#ff4d00] focus:outline-none font-mono text-[10.5px] font-bold uppercase tracking-[0.03em] text-[#111113] dark:text-[#f2efeb] cursor-pointer transition-colors"
-                >
-                  <option
-                    value="pv_bess"
-                    className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
+              {readOnly ? (
+                <div className="flex items-center justify-between gap-1 px-2 py-1 bg-black/[0.03] dark:bg-white/[0.03] border border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] font-mono text-[10.5px] font-bold uppercase tracking-[0.03em] text-[rgba(17,17,19,0.78)] dark:text-[rgba(242,239,235,0.78)]">
+                  <Lock
+                    className="w-2.5 h-2.5 text-[rgba(17,17,19,0.48)] dark:text-[rgba(242,239,235,0.48)] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">
+                    {financialConfig.savingsBasis === 'bess_only' ? 'BESS ONLY' : 'BESS + PV'}
+                  </span>
+                </div>
+              ) : (
+                <div className="relative w-full">
+                  <select
+                    id="ctrl-savings-basis"
+                    aria-label="Savings Attribution"
+                    value={financialConfig.savingsBasis}
+                    onChange={(e) =>
+                      onChangeFinancialConfig({ savingsBasis: e.target.value as SavingsBasis })
+                    }
+                    className="w-full appearance-none pl-2 pr-6 py-1 bg-white dark:bg-[#0c0c0e] border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] focus:border-[#ff4d00] focus:outline-none font-mono text-[10.5px] font-bold uppercase tracking-[0.03em] text-[#111113] dark:text-[#f2efeb] cursor-pointer transition-colors"
                   >
-                    BESS + PV
-                  </option>
-                  <option
-                    value="bess_only"
-                    className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
-                  >
-                    BESS ONLY
-                  </option>
-                </select>
-                <ChevronDown
-                  className="w-3 h-3 shrink-0 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.65)]"
-                  aria-hidden="true"
-                />
-              </div>
+                    <option
+                      value="pv_bess"
+                      className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
+                    >
+                      BESS + PV
+                    </option>
+                    <option
+                      value="bess_only"
+                      className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
+                    >
+                      BESS ONLY
+                    </option>
+                  </select>
+                  <ChevronDown
+                    className="w-3 h-3 shrink-0 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.65)]"
+                    aria-hidden="true"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Row 4: O&M */}
@@ -999,7 +1097,13 @@ export function ControlDeck({
               >
                 O&amp;M
               </label>
-              <div className="grid grid-cols-[minmax(0,1fr)_26px] items-center gap-x-1">
+              <div
+                className={
+                  readOnly
+                    ? 'w-full'
+                    : 'grid grid-cols-[minmax(0,1fr)_26px] items-center gap-x-1'
+                }
+              >
                 {financialConfig.omMode === 'pct_capex' ? (
                   <CompactNumberInput
                     id="ctrl-om-input"
@@ -1009,6 +1113,7 @@ export function ControlDeck({
                     step={0.1}
                     precision={1}
                     unit="%/yr"
+                    disabled={readOnly}
                     onChange={(v) => onChangeFinancialConfig({ omPctOfCapex: v })}
                   />
                 ) : (
@@ -1019,31 +1124,34 @@ export function ControlDeck({
                     min={0}
                     max={50000000}
                     step={1000}
+                    disabled={readOnly}
                     onChange={(v) => onChangeFinancialConfig({ omFixedRmPerYear: v })}
                   />
                 )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onChangeFinancialConfig({
-                      omMode:
-                        financialConfig.omMode === 'pct_capex' ? 'fixed_rm' : 'pct_capex',
-                    })
-                  }
-                  aria-label={
-                    financialConfig.omMode === 'pct_capex'
-                      ? 'Switch O&M unit to fixed RM per year'
-                      : 'Switch O&M unit to percentage of CAPEX'
-                  }
-                  title={
-                    financialConfig.omMode === 'pct_capex'
-                      ? 'O&M mode: % of CAPEX — click to switch to RM/yr'
-                      : 'O&M mode: Fixed RM/yr — click to switch to % of CAPEX'
-                  }
-                  className="w-[26px] h-[26px] flex items-center justify-center border bg-white dark:bg-[#111113] border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] text-[#111113] dark:text-[#f2efeb] hover:border-[#ff4d00] hover:text-[#ff4d00] font-mono text-[10px] font-bold transition-colors cursor-pointer shrink-0"
-                >
-                  {financialConfig.omMode === 'pct_capex' ? '%' : 'RM'}
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeFinancialConfig({
+                        omMode:
+                          financialConfig.omMode === 'pct_capex' ? 'fixed_rm' : 'pct_capex',
+                      })
+                    }
+                    aria-label={
+                      financialConfig.omMode === 'pct_capex'
+                        ? 'Switch O&M unit to fixed RM per year'
+                        : 'Switch O&M unit to percentage of CAPEX'
+                    }
+                    title={
+                      financialConfig.omMode === 'pct_capex'
+                        ? 'O&M mode: % of CAPEX — click to switch to RM/yr'
+                        : 'O&M mode: Fixed RM/yr — click to switch to % of CAPEX'
+                    }
+                    className="w-[26px] h-[26px] flex items-center justify-center border bg-white dark:bg-[#111113] border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] text-[#111113] dark:text-[#f2efeb] hover:border-[#ff4d00] hover:text-[#ff4d00] font-mono text-[10px] font-bold transition-colors cursor-pointer shrink-0"
+                  >
+                    {financialConfig.omMode === 'pct_capex' ? '%' : 'RM'}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1062,6 +1170,7 @@ export function ControlDeck({
                 max={366}
                 step={5}
                 unit="d/yr"
+                disabled={readOnly}
                 onChange={(v) =>
                   onChangeFinancialConfig({ operatingDaysPerYear: Math.round(v) })
                 }
@@ -1084,6 +1193,7 @@ export function ControlDeck({
                 max={99}
                 step={1}
                 unit="yr"
+                disabled={readOnly}
                 onChange={(v) => onChangeFinancialConfig({ horizonYears: Math.round(v) })}
               />
             </div>
@@ -1096,40 +1206,50 @@ export function ControlDeck({
               >
                 TNB TARIFF
               </label>
-              <div className="relative w-full">
-                <select
-                  id="ctrl-tnb-tariff"
-                  aria-label="TNB Tariff"
-                  value={financialConfig.tariffId}
-                  onChange={(e) => handleSelectTariff(e.target.value as TnbTariffId)}
-                  className="w-full appearance-none pl-2 pr-6 py-1 bg-white dark:bg-[#0c0c0e] border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] focus:border-[#ff4d00] focus:outline-none font-mono text-[10.5px] font-bold uppercase tracking-[0.02em] text-[#111113] dark:text-[#f2efeb] cursor-pointer transition-colors"
-                >
-                  {TNB_TARIFF_SCHEDULES.map((schedule) => (
+              {readOnly ? (
+                <div className="flex items-center justify-between gap-1 px-2 py-1 bg-black/[0.03] dark:bg-white/[0.03] border border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] font-mono text-[10.5px] font-bold uppercase tracking-[0.02em] text-[rgba(17,17,19,0.78)] dark:text-[rgba(242,239,235,0.78)]">
+                  <Lock
+                    className="w-2.5 h-2.5 text-[rgba(17,17,19,0.48)] dark:text-[rgba(242,239,235,0.48)] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{selectedTariffLabel}</span>
+                </div>
+              ) : (
+                <div className="relative w-full">
+                  <select
+                    id="ctrl-tnb-tariff"
+                    aria-label="TNB Tariff"
+                    value={financialConfig.tariffId}
+                    onChange={(e) => handleSelectTariff(e.target.value as TnbTariffId)}
+                    className="w-full appearance-none pl-2 pr-6 py-1 bg-white dark:bg-[#0c0c0e] border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] focus:border-[#ff4d00] focus:outline-none font-mono text-[10.5px] font-bold uppercase tracking-[0.02em] text-[#111113] dark:text-[#f2efeb] cursor-pointer transition-colors"
+                  >
+                    {TNB_TARIFF_SCHEDULES.map((schedule) => (
+                      <option
+                        key={schedule.id}
+                        value={schedule.id}
+                        className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
+                      >
+                        {schedule.shortLabel.toUpperCase()}
+                      </option>
+                    ))}
                     <option
-                      key={schedule.id}
-                      value={schedule.id}
+                      value="custom"
                       className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
                     >
-                      {schedule.shortLabel.toUpperCase()}
+                      CUSTOM TARIFF
                     </option>
-                  ))}
-                  <option
-                    value="custom"
-                    className="bg-white text-[#111113] dark:bg-[#111113] dark:text-[#f2efeb]"
-                  >
-                    CUSTOM TARIFF
-                  </option>
-                </select>
-                <ChevronDown
-                  className="w-3 h-3 shrink-0 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.65)]"
-                  aria-hidden="true"
-                />
-              </div>
+                  </select>
+                  <ChevronDown
+                    className="w-3 h-3 shrink-0 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.65)]"
+                    aria-hidden="true"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-2 pt-2">
 
-              {financialAnalysis.isFullDayWindowForTou && (
+              {!readOnly && financialAnalysis.isFullDayWindowForTou && (
                 <div className="p-2 border border-amber-600/40 bg-amber-500/10 space-y-1.5 font-mono text-[10px]">
                   <div className="text-amber-800 dark:text-amber-300 leading-snug">
                     Peak window is 00:00–24:00. TNB ToU peak is 14:00–22:00.
@@ -1297,17 +1417,26 @@ export function ControlDeck({
                       </div>
 
                       {financialAnalysis.activeTariff.supportsEei && (
-                        <label className="pt-1.5 border-t border-[rgba(17,17,19,0.08)] dark:border-[rgba(242,239,235,0.08)] flex items-center justify-between gap-1.5 text-[10px] text-[rgba(17,17,19,0.78)] dark:text-[rgba(242,239,235,0.74)] cursor-pointer">
-                          <span>EEI (−11 sen, 1–200 kWh)</span>
-                          <input
-                            type="checkbox"
-                            checked={financialConfig.lvEeiEnabled}
-                            onChange={(e) =>
-                              onChangeFinancialConfig({ lvEeiEnabled: e.target.checked })
-                            }
-                            className="accent-[#ff4d00] cursor-pointer"
-                          />
-                        </label>
+                        readOnly ? (
+                          <div className="pt-1.5 border-t border-[rgba(17,17,19,0.08)] dark:border-[rgba(242,239,235,0.08)] flex items-center justify-between gap-1.5 text-[10px] text-[rgba(17,17,19,0.78)] dark:text-[rgba(242,239,235,0.74)]">
+                            <span>EEI (−11 sen, 1–200 kWh)</span>
+                            <span className="font-bold">
+                              {financialConfig.lvEeiEnabled ? 'On' : 'Off'}
+                            </span>
+                          </div>
+                        ) : (
+                          <label className="pt-1.5 border-t border-[rgba(17,17,19,0.08)] dark:border-[rgba(242,239,235,0.08)] flex items-center justify-between gap-1.5 text-[10px] text-[rgba(17,17,19,0.78)] dark:text-[rgba(242,239,235,0.74)] cursor-pointer">
+                            <span>EEI (−11 sen, 1–200 kWh)</span>
+                            <input
+                              type="checkbox"
+                              checked={financialConfig.lvEeiEnabled}
+                              onChange={(e) =>
+                                onChangeFinancialConfig({ lvEeiEnabled: e.target.checked })
+                              }
+                              className="accent-[#ff4d00] cursor-pointer"
+                            />
+                          </label>
+                        )
                       )}
 
                       <div className="pt-1.5 border-t border-[rgba(17,17,19,0.08)] dark:border-[rgba(242,239,235,0.08)] flex flex-wrap items-center justify-between gap-1 text-[10px] leading-snug text-[rgba(17,17,19,0.66)] dark:text-[rgba(242,239,235,0.62)]">
@@ -1339,30 +1468,38 @@ export function ControlDeck({
                     <span className="font-mono text-[10.5px] font-bold uppercase text-[#e04400] dark:text-[#ff4d00]">
                       Custom Rates
                     </span>
-                    <div className="inline-flex border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)]">
-                      <button
-                        type="button"
-                        onClick={() => onChangeCustomTariff({ mdScope: 'peak_only' })}
-                        className={`px-1.5 py-0.5 font-mono text-[10px] uppercase cursor-pointer ${
-                          financialConfig.customTariff.mdScope === 'peak_only'
-                            ? 'bg-[#111113] text-[#f6f5f2] dark:bg-[#f2efeb] dark:text-[#111113] font-bold'
-                            : 'text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.6)]'
-                        }`}
-                      >
-                        Peak MD
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onChangeCustomTariff({ mdScope: 'all_hours' })}
-                        className={`px-1.5 py-0.5 font-mono text-[10px] uppercase border-l border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] cursor-pointer ${
-                          financialConfig.customTariff.mdScope === 'all_hours'
-                            ? 'bg-[#111113] text-[#f6f5f2] dark:bg-[#f2efeb] dark:text-[#111113] font-bold'
-                            : 'text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.6)]'
-                        }`}
-                      >
-                        24h MD
-                      </button>
-                    </div>
+                    {readOnly ? (
+                      <span className="px-1.5 py-0.5 font-mono text-[10px] uppercase bg-black/[0.05] dark:bg-white/[0.08] text-[#111113] dark:text-[#f2efeb] font-bold">
+                        {financialConfig.customTariff.mdScope === 'peak_only'
+                          ? 'Peak MD'
+                          : '24h MD'}
+                      </span>
+                    ) : (
+                      <div className="inline-flex border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)]">
+                        <button
+                          type="button"
+                          onClick={() => onChangeCustomTariff({ mdScope: 'peak_only' })}
+                          className={`px-1.5 py-0.5 font-mono text-[10px] uppercase cursor-pointer ${
+                            financialConfig.customTariff.mdScope === 'peak_only'
+                              ? 'bg-[#111113] text-[#f6f5f2] dark:bg-[#f2efeb] dark:text-[#111113] font-bold'
+                              : 'text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.6)]'
+                          }`}
+                        >
+                          Peak MD
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onChangeCustomTariff({ mdScope: 'all_hours' })}
+                          className={`px-1.5 py-0.5 font-mono text-[10px] uppercase border-l border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.18)] cursor-pointer ${
+                            financialConfig.customTariff.mdScope === 'all_hours'
+                              ? 'bg-[#111113] text-[#f6f5f2] dark:bg-[#f2efeb] dark:text-[#111113] font-bold'
+                              : 'text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.6)]'
+                          }`}
+                        >
+                          24h MD
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1380,6 +1517,7 @@ export function ControlDeck({
                         max={500}
                         step={0.1}
                         precision={2}
+                        disabled={readOnly}
                         onChange={(v) => onChangeCustomTariff({ peakEnergySenPerKwh: v })}
                       />
                     </div>
@@ -1397,6 +1535,7 @@ export function ControlDeck({
                         max={500}
                         step={0.1}
                         precision={2}
+                        disabled={readOnly}
                         onChange={(v) => onChangeCustomTariff({ offPeakEnergySenPerKwh: v })}
                       />
                     </div>
@@ -1410,10 +1549,12 @@ export function ControlDeck({
                       >
                         Capacity
                       </label>
-                      <TariffUnitToggle
-                        unit={financialConfig.customTariff.capacityUnit}
-                        onChange={(u) => onChangeCustomTariff({ capacityUnit: u })}
-                      />
+                      {!readOnly && (
+                        <TariffUnitToggle
+                          unit={financialConfig.customTariff.capacityUnit}
+                          onChange={(u) => onChangeCustomTariff({ capacityUnit: u })}
+                        />
+                      )}
                     </div>
                     <CompactNumberInput
                       id="ctrl-custom-cap"
@@ -1422,6 +1563,7 @@ export function ControlDeck({
                       max={500}
                       step={0.5}
                       precision={2}
+                      disabled={readOnly}
                       unit={
                         financialConfig.customTariff.capacityUnit === 'rm_per_kw'
                           ? 'RM/kW'
@@ -1439,10 +1581,12 @@ export function ControlDeck({
                       >
                         Network
                       </label>
-                      <TariffUnitToggle
-                        unit={financialConfig.customTariff.networkUnit}
-                        onChange={(u) => onChangeCustomTariff({ networkUnit: u })}
-                      />
+                      {!readOnly && (
+                        <TariffUnitToggle
+                          unit={financialConfig.customTariff.networkUnit}
+                          onChange={(u) => onChangeCustomTariff({ networkUnit: u })}
+                        />
+                      )}
                     </div>
                     <CompactNumberInput
                       id="ctrl-custom-net"
@@ -1451,6 +1595,7 @@ export function ControlDeck({
                       max={500}
                       step={0.5}
                       precision={2}
+                      disabled={readOnly}
                       unit={
                         financialConfig.customTariff.networkUnit === 'rm_per_kw'
                           ? 'RM/kW'
@@ -1475,6 +1620,7 @@ export function ControlDeck({
                       max={50000}
                       step={10}
                       precision={2}
+                      disabled={readOnly}
                       unit="/mo"
                       onChange={(v) => onChangeCustomTariff({ retailRmPerMonth: v })}
                     />

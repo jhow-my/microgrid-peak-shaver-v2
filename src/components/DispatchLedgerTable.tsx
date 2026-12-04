@@ -43,6 +43,7 @@ interface DispatchLedgerTableProps {
   financialAnalysis: FinancialAnalysisResult;
   selectedYear: number;
   activeView: StageView;
+  readOnly?: boolean;
   isCashFlowExpanded: boolean;
   onToggleCashFlowExpanded: () => void;
   onChangeFinancialConfig: (patch: Partial<FinancialConfig>) => void;
@@ -80,6 +81,7 @@ export function DispatchLedgerTable({
   financialAnalysis,
   selectedYear,
   activeView,
+  readOnly = false,
   isCashFlowExpanded,
   onToggleCashFlowExpanded,
   onChangeFinancialConfig,
@@ -287,8 +289,9 @@ export function DispatchLedgerTable({
           </div>
 
           <div className="flex-1 min-h-0 flex flex-col gap-2.5">
-            {/* Import Load / Split Export (.XLSX | CSV | JSON) */}
-            <div className="space-y-1.5 shrink-0">
+            {/* Import Load / Split Export (.XLSX | CSV | JSON) — omitted in read-only deliverable */}
+            {!readOnly && (
+              <div className="space-y-1.5 shrink-0">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -403,7 +406,8 @@ export function DispatchLedgerTable({
                   {importError}
                 </div>
               )}
-            </div>
+              </div>
+            )}
 
             {/* Day Selector */}
             <div className="space-y-2 shrink-0">
@@ -643,7 +647,7 @@ export function DispatchLedgerTable({
           </div>
 
           <div className="flex-1 min-h-0 flex flex-col">
-            {/* Incentive & Escalation Toggles */}
+            {/* Incentive & Escalation Toggles (read-only status rows in deliverable mode) */}
             <div
               className={`pb-2 mb-2 border-b border-[rgba(17,17,19,0.12)] dark:border-[rgba(242,239,235,0.12)] shrink-0 ${
                 isCashFlowExpanded
@@ -651,109 +655,219 @@ export function DispatchLedgerTable({
                   : 'space-y-1'
               }`}
             >
-              <label className="flex items-center justify-between gap-2 cursor-pointer font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb] hover:text-[#e04400] dark:hover:text-[#ff4d00] transition-colors">
-                <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
-                  <input
-                    type="checkbox"
-                    checked={financialConfig.tariffEscalationEnabled}
-                    onChange={(e) =>
-                      onChangeFinancialConfig({ tariffEscalationEnabled: e.target.checked })
-                    }
-                    className="accent-[#ff4d00] cursor-pointer shrink-0"
-                  />
-                  <span>Periodic TNB Tariff Escalation</span>
-                </span>
-                <span className="text-[10px] tabular-nums text-[rgba(17,17,19,0.62)] dark:text-[rgba(242,239,235,0.58)] shrink-0">
-                  {financialConfig.tariffEscalationEnabled
-                    ? `+${financialConfig.tariffEscalationRatePct}%/${financialConfig.tariffEscalationIntervalYears}Y`
-                    : 'Off'}
-                </span>
-              </label>
+              {readOnly ? (
+                <>
+                  <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb]">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
+                      <span
+                        className={`inline-block w-2 h-2 shrink-0 ${
+                          financialConfig.tariffEscalationEnabled
+                            ? 'bg-[#ff4d00]'
+                            : 'border border-[rgba(17,17,19,0.3)] dark:border-[rgba(242,239,235,0.3)]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>Periodic TNB Tariff Escalation</span>
+                    </span>
+                    <span className="text-[10px] tabular-nums text-[rgba(17,17,19,0.62)] dark:text-[rgba(242,239,235,0.58)] shrink-0">
+                      {financialConfig.tariffEscalationEnabled
+                        ? `+${financialConfig.tariffEscalationRatePct}%/${financialConfig.tariffEscalationIntervalYears}Y`
+                        : 'Off'}
+                    </span>
+                  </div>
 
-              <label className="flex items-center justify-between gap-2 cursor-pointer font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb] hover:text-[#e04400] dark:hover:text-[#ff4d00] transition-colors">
-                <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
-                  <input
-                    type="checkbox"
-                    checked={financialConfig.caRebateEnabled}
-                    onChange={(e) =>
-                      onChangeFinancialConfig({ caRebateEnabled: e.target.checked })
-                    }
-                    className="accent-[#ff4d00] cursor-pointer shrink-0"
-                  />
-                  <span>Capital Allowance (CA)</span>
-                </span>
-                <span
-                  className={`text-[10px] tabular-nums shrink-0 ${
-                    financialConfig.caRebateEnabled
-                      ? 'text-sky-700 dark:text-sky-400'
-                      : 'text-[rgba(17,17,19,0.45)] dark:text-[rgba(242,239,235,0.4)]'
-                  }`}
-                >
-                  {financialConfig.caRebateEnabled
-                    ? `${financialConfig.caYear1Pct.toFixed(0)}%`
-                    : 'Off'}
-                </span>
-              </label>
+                  <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb]">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
+                      <span
+                        className={`inline-block w-2 h-2 shrink-0 ${
+                          financialConfig.caRebateEnabled
+                            ? 'bg-[#ff4d00]'
+                            : 'border border-[rgba(17,17,19,0.3)] dark:border-[rgba(242,239,235,0.3)]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>Capital Allowance (CA)</span>
+                    </span>
+                    <span
+                      className={`text-[10px] tabular-nums shrink-0 ${
+                        financialConfig.caRebateEnabled
+                          ? 'text-sky-700 dark:text-sky-400'
+                          : 'text-[rgba(17,17,19,0.45)] dark:text-[rgba(242,239,235,0.4)]'
+                      }`}
+                    >
+                      {financialConfig.caRebateEnabled
+                        ? `${financialConfig.caYear1Pct.toFixed(0)}%`
+                        : 'Off'}
+                    </span>
+                  </div>
 
-              <label className="flex items-center justify-between gap-2 cursor-pointer font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb] hover:text-[#e04400] dark:hover:text-[#ff4d00] transition-colors">
-                <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
-                  <input
-                    type="checkbox"
-                    checked={financialConfig.gitaRebateEnabled}
-                    onChange={(e) =>
-                      onChangeFinancialConfig({ gitaRebateEnabled: e.target.checked })
-                    }
-                    className="accent-[#ff4d00] cursor-pointer shrink-0"
-                  />
-                  <span>Green Incentive Tax Allowance (GITA)</span>
-                </span>
-                <span
-                  className={`text-[10px] tabular-nums shrink-0 ${
-                    financialConfig.gitaRebateEnabled
-                      ? 'text-violet-700 dark:text-violet-400'
-                      : 'text-[rgba(17,17,19,0.45)] dark:text-[rgba(242,239,235,0.4)]'
-                  }`}
-                >
-                  {financialConfig.gitaRebateEnabled
-                    ? `${
-                        Number.isInteger(gitaConfiguredTotalPct)
-                          ? gitaConfiguredTotalPct.toFixed(0)
-                          : gitaConfiguredTotalPct.toFixed(1)
-                      }%`
-                    : 'Off'}
-                </span>
-              </label>
+                  <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb]">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
+                      <span
+                        className={`inline-block w-2 h-2 shrink-0 ${
+                          financialConfig.gitaRebateEnabled
+                            ? 'bg-[#ff4d00]'
+                            : 'border border-[rgba(17,17,19,0.3)] dark:border-[rgba(242,239,235,0.3)]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>Green Incentive Tax Allowance (GITA)</span>
+                    </span>
+                    <span
+                      className={`text-[10px] tabular-nums shrink-0 ${
+                        financialConfig.gitaRebateEnabled
+                          ? 'text-violet-700 dark:text-violet-400'
+                          : 'text-[rgba(17,17,19,0.45)] dark:text-[rgba(242,239,235,0.4)]'
+                      }`}
+                    >
+                      {financialConfig.gitaRebateEnabled
+                        ? `${
+                            Number.isInteger(gitaConfiguredTotalPct)
+                              ? gitaConfiguredTotalPct.toFixed(0)
+                              : gitaConfiguredTotalPct.toFixed(1)
+                          }%`
+                        : 'Off'}
+                    </span>
+                  </div>
 
-              <label className="flex items-center justify-between gap-2 cursor-pointer font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb] hover:text-[#e04400] dark:hover:text-[#ff4d00] transition-colors">
-                <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
-                  <input
-                    type="checkbox"
-                    checked={financialConfig.pvAttenuationEnabled ?? true}
-                    onChange={(e) =>
-                      onChangeFinancialConfig({ pvAttenuationEnabled: e.target.checked })
-                    }
-                    className="accent-[#ff4d00] cursor-pointer shrink-0"
-                  />
-                  <span>PV Panel Attenuation</span>
-                </span>
-                <span
-                  className={`text-[10px] tabular-nums shrink-0 ${
-                    (financialConfig.pvAttenuationEnabled ?? true)
-                      ? 'text-amber-700 dark:text-amber-400'
-                      : 'text-[rgba(17,17,19,0.45)] dark:text-[rgba(242,239,235,0.4)]'
-                  }`}
-                >
-                  {(financialConfig.pvAttenuationEnabled ?? true)
-                    ? `−${(
-                        financialConfig.pvFirstYearAttenuationPct ??
-                        DEFAULT_FINANCIAL_CONFIG.pvFirstYearAttenuationPct
-                      ).toFixed(1)}% / −${(
-                        financialConfig.pvAnnualAttenuationPct ??
-                        DEFAULT_FINANCIAL_CONFIG.pvAnnualAttenuationPct
-                      ).toFixed(1)}%`
-                    : 'Off'}
-                </span>
-              </label>
+                  <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb]">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
+                      <span
+                        className={`inline-block w-2 h-2 shrink-0 ${
+                          (financialConfig.pvAttenuationEnabled ?? true)
+                            ? 'bg-[#ff4d00]'
+                            : 'border border-[rgba(17,17,19,0.3)] dark:border-[rgba(242,239,235,0.3)]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>PV Panel Attenuation</span>
+                    </span>
+                    <span
+                      className={`text-[10px] tabular-nums shrink-0 ${
+                        (financialConfig.pvAttenuationEnabled ?? true)
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-[rgba(17,17,19,0.45)] dark:text-[rgba(242,239,235,0.4)]'
+                      }`}
+                    >
+                      {(financialConfig.pvAttenuationEnabled ?? true)
+                        ? `−${(
+                            financialConfig.pvFirstYearAttenuationPct ??
+                            DEFAULT_FINANCIAL_CONFIG.pvFirstYearAttenuationPct
+                          ).toFixed(1)}% / −${(
+                            financialConfig.pvAnnualAttenuationPct ??
+                            DEFAULT_FINANCIAL_CONFIG.pvAnnualAttenuationPct
+                          ).toFixed(1)}%`
+                        : 'Off'}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label className="flex items-center justify-between gap-2 cursor-pointer font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb] hover:text-[#e04400] dark:hover:text-[#ff4d00] transition-colors">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
+                      <input
+                        type="checkbox"
+                        checked={financialConfig.tariffEscalationEnabled}
+                        onChange={(e) =>
+                          onChangeFinancialConfig({ tariffEscalationEnabled: e.target.checked })
+                        }
+                        className="accent-[#ff4d00] cursor-pointer shrink-0"
+                      />
+                      <span>Periodic TNB Tariff Escalation</span>
+                    </span>
+                    <span className="text-[10px] tabular-nums text-[rgba(17,17,19,0.62)] dark:text-[rgba(242,239,235,0.58)] shrink-0">
+                      {financialConfig.tariffEscalationEnabled
+                        ? `+${financialConfig.tariffEscalationRatePct}%/${financialConfig.tariffEscalationIntervalYears}Y`
+                        : 'Off'}
+                    </span>
+                  </label>
+
+                  <label className="flex items-center justify-between gap-2 cursor-pointer font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb] hover:text-[#e04400] dark:hover:text-[#ff4d00] transition-colors">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
+                      <input
+                        type="checkbox"
+                        checked={financialConfig.caRebateEnabled}
+                        onChange={(e) =>
+                          onChangeFinancialConfig({ caRebateEnabled: e.target.checked })
+                        }
+                        className="accent-[#ff4d00] cursor-pointer shrink-0"
+                      />
+                      <span>Capital Allowance (CA)</span>
+                    </span>
+                    <span
+                      className={`text-[10px] tabular-nums shrink-0 ${
+                        financialConfig.caRebateEnabled
+                          ? 'text-sky-700 dark:text-sky-400'
+                          : 'text-[rgba(17,17,19,0.45)] dark:text-[rgba(242,239,235,0.4)]'
+                      }`}
+                    >
+                      {financialConfig.caRebateEnabled
+                        ? `${financialConfig.caYear1Pct.toFixed(0)}%`
+                        : 'Off'}
+                    </span>
+                  </label>
+
+                  <label className="flex items-center justify-between gap-2 cursor-pointer font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb] hover:text-[#e04400] dark:hover:text-[#ff4d00] transition-colors">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
+                      <input
+                        type="checkbox"
+                        checked={financialConfig.gitaRebateEnabled}
+                        onChange={(e) =>
+                          onChangeFinancialConfig({ gitaRebateEnabled: e.target.checked })
+                        }
+                        className="accent-[#ff4d00] cursor-pointer shrink-0"
+                      />
+                      <span>Green Incentive Tax Allowance (GITA)</span>
+                    </span>
+                    <span
+                      className={`text-[10px] tabular-nums shrink-0 ${
+                        financialConfig.gitaRebateEnabled
+                          ? 'text-violet-700 dark:text-violet-400'
+                          : 'text-[rgba(17,17,19,0.45)] dark:text-[rgba(242,239,235,0.4)]'
+                      }`}
+                    >
+                      {financialConfig.gitaRebateEnabled
+                        ? `${
+                            Number.isInteger(gitaConfiguredTotalPct)
+                              ? gitaConfiguredTotalPct.toFixed(0)
+                              : gitaConfiguredTotalPct.toFixed(1)
+                          }%`
+                        : 'Off'}
+                    </span>
+                  </label>
+
+                  <label className="flex items-center justify-between gap-2 cursor-pointer font-mono text-[10.5px] text-[#111113] dark:text-[#f2efeb] hover:text-[#e04400] dark:hover:text-[#ff4d00] transition-colors">
+                    <span className="inline-flex items-center gap-1.5 min-w-0 leading-snug">
+                      <input
+                        type="checkbox"
+                        checked={financialConfig.pvAttenuationEnabled ?? true}
+                        onChange={(e) =>
+                          onChangeFinancialConfig({ pvAttenuationEnabled: e.target.checked })
+                        }
+                        className="accent-[#ff4d00] cursor-pointer shrink-0"
+                      />
+                      <span>PV Panel Attenuation</span>
+                    </span>
+                    <span
+                      className={`text-[10px] tabular-nums shrink-0 ${
+                        (financialConfig.pvAttenuationEnabled ?? true)
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-[rgba(17,17,19,0.45)] dark:text-[rgba(242,239,235,0.4)]'
+                      }`}
+                    >
+                      {(financialConfig.pvAttenuationEnabled ?? true)
+                        ? `−${(
+                            financialConfig.pvFirstYearAttenuationPct ??
+                            DEFAULT_FINANCIAL_CONFIG.pvFirstYearAttenuationPct
+                          ).toFixed(1)}% / −${(
+                            financialConfig.pvAnnualAttenuationPct ??
+                            DEFAULT_FINANCIAL_CONFIG.pvAnnualAttenuationPct
+                          ).toFixed(1)}%`
+                        : 'Off'}
+                    </span>
+                  </label>
+                </>
+              )}
             </div>
 
             <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-[rgba(17,17,19,0.12)] dark:border-[rgba(242,239,235,0.12)] shrink-0">

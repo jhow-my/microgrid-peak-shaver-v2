@@ -4,20 +4,12 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Info, Moon, Sun } from 'lucide-react';
-import { TopBar, StageView } from './components/TopBar';
-import { KpiStrip } from './components/KpiStrip';
-import { ControlDeck } from './components/ControlDeck';
+import { MicrogridWorkspace, ThemeMode } from './components/MicrogridWorkspace';
+import { StageView } from './components/TopBar';
 import { SettingsModal } from './components/SettingsModal';
 import { RatesModal } from './components/RatesModal';
-import { DisclaimerModal } from './components/DisclaimerModal';
 import { ReportPreviewModal } from './components/ReportPreviewModal';
 import { ProjectTemplateId, TemplatesModal } from './components/TemplatesModal';
-import { MicrogridSchematic } from './components/MicrogridSchematic';
-import { DispatchCharts } from './components/DispatchCharts';
-import { ModelRulesModal } from './components/ModelRulesModal';
-import { DispatchLedgerTable } from './components/DispatchLedgerTable';
-import { FinancialAnalysisView } from './components/FinancialAnalysisView';
 import {
   AutoSizeScope,
   BLANK_DAY,
@@ -62,6 +54,10 @@ import {
   parseExportedDispatchJson,
   parseUtilityMeterFile,
 } from './simulation/meterImportExport';
+import {
+  DeliverableSnapshot,
+  exportDeliverableHtmlFile,
+} from './simulation/deliverableSnapshot';
 
 interface DefaultBaselineSnapshot {
   days: LoadedDayProfile[];
@@ -93,8 +89,6 @@ const SECONDARY_SIZING_KEYS: ReadonlySet<keyof SimulationParams> = new Set([
   'peakEndMinutes',
   'offPeakChargeToTransformer',
 ]);
-
-type ThemeMode = 'dark' | 'light';
 
 const THEME_STORAGE_KEY = 'microgrid-theme';
 
@@ -137,6 +131,7 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [activeView, setActiveView] = useState<StageView>('overview');
   const [importError, setImportError] = useState<string | null>(null);
+  const [deliverableExportError, setDeliverableExportError] = useState<string | null>(null);
   const [autoSizeScope, setAutoSizeScope] = useState<AutoSizeScope>('all_days');
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [ratesOpen, setRatesOpen] = useState<boolean>(false);
@@ -803,8 +798,53 @@ export default function App() {
     }
   };
 
-  const selectedIntervalData =
-    activeOutput.intervals[selectedInterval] ?? activeOutput.intervals[0];
+  const handleExportDeliverableHtml = async () => {
+    setDeliverableExportError(null);
+    const snapshot: DeliverableSnapshot = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      theme,
+      days: days.map((d) => ({
+        ...d,
+        loadKw: [...d.loadKw],
+        kwExport: [...(d.kwExport ?? [])],
+        kvarExport: [...(d.kvarExport ?? [])],
+        kvarImport: [...(d.kvarImport ?? [])],
+      })),
+      metadata: { ...metadata },
+      params: {
+        ...params,
+        baseLoadProfileKw: [...params.baseLoadProfileKw],
+        basePvNormalized: [...params.basePvNormalized],
+      },
+      sliderBounds: {
+        targetCapKw: { ...sliderBounds.targetCapKw },
+        transformerLimitKw: { ...sliderBounds.transformerLimitKw },
+        solarPeakKw: { ...sliderBounds.solarPeakKw },
+        bessCapacityKwh: { ...sliderBounds.bessCapacityKwh },
+        bessPowerKw: { ...sliderBounds.bessPowerKw },
+      },
+      mCeilKw: dynamicState.mCeilKw,
+      sliderLocks: { ...sliderLocks },
+      autoSizeScope,
+      financialConfig: {
+        ...financialConfig,
+        gitaSchedulePct: [...financialConfig.gitaSchedulePct],
+        customTariff: { ...financialConfig.customTariff },
+      },
+      selectedDayIndex: safeDayIndex,
+      selectedInterval,
+      selectedCashFlowYear: safeCashFlowYear,
+    };
+
+    try {
+      await exportDeliverableHtmlFile(snapshot);
+    } catch (err) {
+      setDeliverableExportError(
+        err instanceof Error ? err.message : 'Unable to export read-only HTML deliverable.'
+      );
+    }
+  };
 
   const handleSelectDay = (idx: number) => {
     setIsPlaying(false);
@@ -835,284 +875,122 @@ export default function App() {
 
   return (
     <>
-    <div
-      id="overview"
-      className={`${
-        reportPreviewOpen ? 'print:hidden ' : ''
-      }min-h-screen lg:h-screen lg:overflow-hidden bg-[#f6f5f2] dark:bg-[#111113] text-[#111113] dark:text-[#f2efeb] flex flex-col max-w-[1600px] mx-auto border-x border-[rgba(17,17,19,0.12)] dark:border-[rgba(242,239,235,0.12)]`}
-    >
-      <TopBar
+      <MicrogridWorkspace
+        theme={theme}
+        onChangeTheme={setTheme}
         activeView={activeView}
         onSelectView={handleSelectView}
-        onOpenTemplates={() => setTemplatesOpen(true)}
+        params={params}
+        sliderBounds={sliderBounds}
+        sliderLocks={sliderLocks}
+        days={days}
+        metadata={metadata}
+        dayResults={dayResults}
+        selectedDayIndex={safeDayIndex}
+        selectedInterval={selectedInterval}
+        isPlaying={isPlaying}
+        autoSizeScope={autoSizeScope}
+        autoSizePreview={autoSizePreview}
+        datasetSummary={datasetSummary}
+        financialConfig={financialConfig}
+        financialAnalysis={financialAnalysis}
+        selectedCashFlowYear={safeCashFlowYear}
+        isCashFlowExpanded={isCashFlowExpanded}
+        isPowerFlowCollapsed={isPowerFlowCollapsed}
+        disclaimerOpen={disclaimerOpen}
+        modelRulesOpen={modelRulesOpen}
+        importError={importError}
+        hideRootWhenPrinting={reportPreviewOpen}
+        onSelectDay={handleSelectDay}
+        onSelectInterval={(idx) => {
+          setIsPlaying(false);
+          setSelectedInterval(idx);
+        }}
+        onTogglePlay={() => setIsPlaying((p) => !p)}
+        onTogglePowerFlowCollapsed={() => setIsPowerFlowCollapsed((prev) => !prev)}
+        onToggleCashFlowExpanded={() => setIsCashFlowExpanded((prev) => !prev)}
+        onSelectCashFlowYear={setSelectedCashFlowYear}
+        onJumpToDayInterval={handleJumpToDayInterval}
+        onSetDisclaimerOpen={setDisclaimerOpen}
+        onSetModelRulesOpen={setModelRulesOpen}
+        onOpenTemplates={() => {
+          setDeliverableExportError(null);
+          setTemplatesOpen(true);
+        }}
         onPreviewReport={() => {
           setIsPlaying(false);
           setReportPreviewOpen(true);
         }}
-        onOpenModelRules={() => setModelRulesOpen(true)}
-      />
-
-      {/* 3-Column Compact Technical Console (or 2-Column when Cash Flow expanded leftward) */}
-      <div
-        className={`flex-1 min-h-0 grid grid-cols-1 ${
-          cashFlowExpandedView
-            ? 'lg:grid-cols-[288px_minmax(0,1fr)] xl:grid-cols-[296px_minmax(0,1fr)]'
-            : 'lg:grid-cols-[288px_minmax(0,1fr)_364px] xl:grid-cols-[296px_minmax(0,1fr)_376px]'
-        }`}
-      >
-        {/* Left Sidebar: CONFIGURATION (Overview) / FINANCIAL (Financial Projection) */}
-        <ControlDeck
-          params={params}
-          sliderBounds={sliderBounds}
-          sliderLocks={sliderLocks}
-          daysCount={days.length}
-          activeDateLabel={activeDayResult.displayDate}
-          timeConvention={metadata.timeConvention}
-          autoSizeScope={autoSizeScope}
-          autoSizePreview={autoSizePreview}
-          datasetSummary={datasetSummary}
-          activeView={activeView}
-          financialConfig={financialConfig}
-          financialAnalysis={financialAnalysis}
-          onChangeFinancialConfig={handleFinancialConfigChange}
-          onChangeCustomTariff={handleCustomTariffChange}
-          onApplyTnbPeakWindow={() =>
-            handleParamChange({ peakStartMinutes: 840, peakEndMinutes: 1320 })
-          }
-          onChangeScope={(scope) => {
-            userModifiedRef.current = true;
-            setActiveTemplate('custom');
-            setAutoSizeScope(scope);
-            setDynamicState((prev) => {
-              const reconciled = reconcileDynamicSimulationState({
-                days,
-                params: prev.params,
-                locks: prev.locks,
-                previousBounds: prev.bounds,
-                previousMCeilKw: prev.mCeilKw,
-                scope,
-                activeDayIndex: safeDayIndex,
-                timeConvention: metadata.timeConvention,
-                trigger: 'dataset_or_scope',
-              });
-              return {
-                params: reconciled.params,
-                bounds: reconciled.bounds,
-                mCeilKw: reconciled.mCeilKw,
-                locks: prev.locks,
-              };
-            });
-          }}
-          onJumpToDayInterval={handleJumpToDayInterval}
-          onChangePrimaryParam={handlePrimaryParamChange}
-          onToggleLock={handleToggleLock}
-          onChangeStrategy={handleStrategyChange}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenRates={() => setRatesOpen(true)}
-        />
-
-        {/* Center Main Stage: Overview (KPI Strip + Power Flow + Dispatch Charts) or Dedicated Page */}
-        <main
-          className={
-            cashFlowExpandedView
-              ? 'hidden'
-              : 'min-w-0 lg:h-full flex flex-col lg:overflow-hidden border-b lg:border-b-0 lg:border-r border-[rgba(17,17,19,0.12)] dark:border-[rgba(242,239,235,0.12)]'
-          }
-        >
-          {activeView === 'overview' && (
-            <>
-              <KpiStrip
-                activeDateLabel={activeDayResult.displayDate}
-                selectedDayIndex={safeDayIndex}
-                timeConvention={metadata.timeConvention}
-                autoSizeScope={autoSizeScope}
-                datasetSummary={datasetSummary}
-                avgMonthlyDays={financialAnalysis.avgMonthlyDays}
-                onSelectDay={handleSelectDay}
-              />
-
-              <div className="shrink-0 border-b border-[rgba(17,17,19,0.12)] dark:border-[rgba(242,239,235,0.12)]">
-                <MicrogridSchematic
-                  intervalData={selectedIntervalData}
-                  params={params}
-                  selectedInterval={selectedInterval}
-                  activeDateLabel={activeDayResult.displayDate}
-                  timeConvention={metadata.timeConvention}
-                  isPlaying={isPlaying}
-                  isCollapsed={isPowerFlowCollapsed}
-                  theme={theme}
-                  onSelectInterval={(idx) => {
-                    setIsPlaying(false);
-                    setSelectedInterval(idx);
-                  }}
-                  onTogglePlay={() => setIsPlaying((p) => !p)}
-                  onToggleCollapse={() => setIsPowerFlowCollapsed((prev) => !prev)}
-                />
-              </div>
-            </>
-          )}
-
-          <div className="flex-1 min-h-0 overflow-y-auto tech-scroll">
-            {activeView === 'overview' && (
-              <DispatchCharts
-                intervals={activeOutput.intervals}
-                summary={activeOutput.summary}
-                params={params}
-                selectedInterval={selectedInterval}
-                timeConvention={metadata.timeConvention}
-                theme={theme}
-                onSelectInterval={(idx) => {
-                  setIsPlaying(false);
-                  setSelectedInterval(idx);
-                }}
-              />
-            )}
-
-            {activeView === 'financial' && (
-              <FinancialAnalysisView
-                params={params}
-                config={financialConfig}
-                analysis={financialAnalysis}
-                autoSizeScope={autoSizeScope}
-                activeDateLabel={activeDayResult.displayDate}
-                selectedYear={safeCashFlowYear}
-                onSelectYear={setSelectedCashFlowYear}
-                theme={theme}
-              />
-            )}
-          </div>
-        </main>
-
-        {/* Right Panel: CRITICAL DAYS (Overview) / CASH FLOW (Financial Projection) */}
-        <DispatchLedgerTable
-          intervals={activeOutput.intervals}
-          params={params}
-          selectedInterval={selectedInterval}
-          activeDateLabel={activeDayResult.displayDate}
-          timeConvention={metadata.timeConvention}
-          dayResults={dayResults}
-          selectedDayIndex={safeDayIndex}
-          metadata={metadata}
-          importError={importError}
-          financialConfig={financialConfig}
-          financialAnalysis={financialAnalysis}
-          selectedYear={safeCashFlowYear}
-          activeView={activeView}
-          isCashFlowExpanded={cashFlowExpandedView}
-          onToggleCashFlowExpanded={() => setIsCashFlowExpanded((prev) => !prev)}
-          onChangeFinancialConfig={handleFinancialConfigChange}
-          onSelectYear={setSelectedCashFlowYear}
-          onSelectInterval={(idx) => {
-            setIsPlaying(false);
-            setSelectedInterval(idx);
-          }}
-          onSelectDay={handleSelectDay}
-          onImportFile={handleImportFile}
-          onExportDataset={handleExportDataset}
-        />
-      </div>
-
-      {/* Compact Technical Footer */}
-      <footer className="border-t border-[rgba(17,17,19,0.12)] dark:border-[rgba(242,239,235,0.12)] bg-[#f6f5f2] dark:bg-[#111113] px-6 py-1.5 grid grid-cols-2 sm:grid-cols-[1fr_auto_1fr] items-center gap-x-4 gap-y-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.6)] shrink-0">
-        <div className="flex flex-wrap items-center gap-3 justify-self-start">
-          <button
-            type="button"
-            onClick={() => setDisclaimerOpen(true)}
-            className="inline-flex items-center gap-1 text-[rgba(17,17,19,0.72)] dark:text-[rgba(242,239,235,0.68)] hover:text-[#e04400] dark:hover:text-[#ff4d00] transition-colors cursor-pointer group"
-          >
-            <Info className="w-3 h-3 shrink-0" aria-hidden="true" />
-            <span className="underline underline-offset-2 decoration-[rgba(17,17,19,0.35)] dark:decoration-[rgba(242,239,235,0.35)] group-hover:decoration-[#ff4d00]">
-              Disclaimer &amp; Terms
-            </span>
-          </button>
-        </div>
-        <span className="col-span-2 sm:col-span-1 order-last sm:order-none text-center justify-self-center">
-          Commercial BESS &amp; Solar PV Dispatch Model
-        </span>
-        <div className="flex items-center justify-self-end">
-          <div
-            role="group"
-            aria-label="Color theme"
-            className="inline-flex items-center border border-[rgba(17,17,19,0.2)] dark:border-[rgba(242,239,235,0.2)] bg-[rgba(17,17,19,0.04)] dark:bg-[rgba(242,239,235,0.05)]"
-          >
-            <button
-              type="button"
-              onClick={() => setTheme('dark')}
-              aria-pressed={theme === 'dark'}
-              className={`inline-flex items-center gap-1 px-1.5 py-0.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                theme === 'dark'
-                  ? 'bg-[#f2efeb] text-[#111113] font-bold'
-                  : 'text-[rgba(17,17,19,0.65)] hover:text-[#111113] dark:text-[rgba(242,239,235,0.55)] dark:hover:text-[#f2efeb]'
-              }`}
-            >
-              <Moon className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-              <span>Dark</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTheme('light')}
-              aria-pressed={theme === 'light'}
-              className={`inline-flex items-center gap-1 px-1.5 py-0.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                theme === 'light'
-                  ? 'bg-[#111113] text-[#f6f5f2] font-bold'
-                  : 'text-[rgba(17,17,19,0.65)] hover:text-[#111113] dark:text-[rgba(242,239,235,0.55)] dark:hover:text-[#f2efeb]'
-              }`}
-            >
-              <Sun className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-              <span>Light</span>
-            </button>
-          </div>
-        </div>
-      </footer>
-
-      {/* Secondary Parameters Settings Modal */}
-      <SettingsModal
-        isOpen={settingsOpen}
-        params={params}
-        onChange={handleParamChange}
-        onReset={handleResetSecondarySettings}
-        onClose={() => setSettingsOpen(false)}
-      />
-
-      {/* Financial Unit Cost Rates & CAPEX Auto-Scale Modal */}
-      <RatesModal
-        isOpen={ratesOpen}
-        params={params}
-        financialConfig={financialConfig}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenRates={() => setRatesOpen(true)}
         onChangeFinancialConfig={handleFinancialConfigChange}
-        onClose={() => setRatesOpen(false)}
-      />
-
-      {/* Project Templates & Full State Import/Export Modal */}
-      <TemplatesModal
-        isOpen={templatesOpen}
-        activeTemplate={activeTemplate}
-        importError={importError}
-        onSelectTemplate={handleSelectTemplate}
+        onChangeCustomTariff={handleCustomTariffChange}
+        onApplyTnbPeakWindow={() =>
+          handleParamChange({ peakStartMinutes: 840, peakEndMinutes: 1320 })
+        }
+        onChangeScope={(scope) => {
+          userModifiedRef.current = true;
+          setActiveTemplate('custom');
+          setAutoSizeScope(scope);
+          setDynamicState((prev) => {
+            const reconciled = reconcileDynamicSimulationState({
+              days,
+              params: prev.params,
+              locks: prev.locks,
+              previousBounds: prev.bounds,
+              previousMCeilKw: prev.mCeilKw,
+              scope,
+              activeDayIndex: safeDayIndex,
+              timeConvention: metadata.timeConvention,
+              trigger: 'dataset_or_scope',
+            });
+            return {
+              params: reconciled.params,
+              bounds: reconciled.bounds,
+              mCeilKw: reconciled.mCeilKw,
+              locks: prev.locks,
+            };
+          });
+        }}
+        onChangePrimaryParam={handlePrimaryParamChange}
+        onToggleLock={handleToggleLock}
+        onChangeStrategy={handleStrategyChange}
         onImportFile={handleImportFile}
         onExportDataset={handleExportDataset}
-        onClose={() => setTemplatesOpen(false)}
-      />
+      >
+        {/* Secondary Parameters Settings Modal */}
+        <SettingsModal
+          isOpen={settingsOpen}
+          params={params}
+          onChange={handleParamChange}
+          onReset={handleResetSecondarySettings}
+          onClose={() => setSettingsOpen(false)}
+        />
 
-      {/* Engineering Notice & Disclaimer Modal */}
-      <DisclaimerModal
-        isOpen={disclaimerOpen}
-        onClose={() => setDisclaimerOpen(false)}
-      />
+        {/* Financial Unit Cost Rates & CAPEX Auto-Scale Modal */}
+        <RatesModal
+          isOpen={ratesOpen}
+          params={params}
+          financialConfig={financialConfig}
+          onChangeFinancialConfig={handleFinancialConfigChange}
+          onClose={() => setRatesOpen(false)}
+        />
 
-      {/* Model Rules & Governing Equations Popout Modal */}
-      <ModelRulesModal
-        isOpen={modelRulesOpen}
-        onClose={() => setModelRulesOpen(false)}
-        params={params}
-        activeDateLabel={activeDayResult.displayDate}
-        intervalData={selectedIntervalData}
-        summary={activeOutput.summary}
-        financialConfig={financialConfig}
-        financialAnalysis={financialAnalysis}
-        autoSizeScope={autoSizeScope}
-      />
-    </div>
+        {/* Project Templates & Full State Import/Export Modal */}
+        <TemplatesModal
+          isOpen={templatesOpen}
+          activeTemplate={activeTemplate}
+          importError={importError || deliverableExportError}
+          onSelectTemplate={handleSelectTemplate}
+          onImportFile={handleImportFile}
+          onExportDataset={handleExportDataset}
+          onExportDeliverableHtml={handleExportDeliverableHtml}
+          onClose={() => {
+            setDeliverableExportError(null);
+            setTemplatesOpen(false);
+          }}
+        />
+      </MicrogridWorkspace>
 
       {/* A4 Report Print Preview Modal */}
       <ReportPreviewModal

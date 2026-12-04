@@ -390,7 +390,13 @@ export function FinancialAnalysisView({
               return (
                 <g
                   key={r.year}
-                  onMouseEnter={() => setHoveredYear(r.year)}
+                  onMouseDown={(e) => {
+                    if (e.button === 0) onSelectYear(r.year);
+                  }}
+                  onMouseEnter={(e) => {
+                    setHoveredYear(r.year);
+                    if ((e.buttons & 1) === 1) onSelectYear(r.year);
+                  }}
                   onClick={() => onSelectYear(r.year)}
                   className="cursor-pointer"
                 >

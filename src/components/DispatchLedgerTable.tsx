@@ -92,6 +92,132 @@ export function DispatchLedgerTable({
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const ledgerScrollRef = useRef<HTMLDivElement | null>(null);
+  const ledgerTheadRef = useRef<HTMLTableSectionElement | null>(null);
+  const rowRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
+  const isFirstScrollRef = useRef<boolean>(true);
+  const clickedFromLedgerRef = useRef<boolean>(false);
+  const yearlyLedgerScrollRef = useRef<HTMLDivElement | null>(null);
+  const yearlyLedgerTheadRef = useRef<HTMLTableSectionElement | null>(null);
+  const yearRowRefs = useRef<Map<number, HTMLTableRowElement>>(new Map());
+  const isFirstYearlyScrollRef = useRef<boolean>(true);
+  const clickedFromYearlyLedgerRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (activeView !== 'overview') {
+      isFirstScrollRef.current = true;
+      return;
+    }
+
+    const container = ledgerScrollRef.current;
+    const rowEl = rowRefs.current.get(selectedInterval);
+    if (!container || !rowEl) return;
+
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    if (maxScrollTop <= 0) {
+      clickedFromLedgerRef.current = false;
+      isFirstScrollRef.current = false;
+      return;
+    }
+
+    const containerRect = container.getBoundingClientRect();
+    const rowRect = rowEl.getBoundingClientRect();
+    const headerHeight = ledgerTheadRef.current
+      ? ledgerTheadRef.current.getBoundingClientRect().height
+      : 0;
+
+    const visibleTop = containerRect.top + headerHeight;
+    const visibleBottom = containerRect.bottom;
+    const visibleHeight = Math.max(1, visibleBottom - visibleTop);
+
+    let targetScrollTop: number | null = null;
+
+    if (clickedFromLedgerRef.current) {
+      clickedFromLedgerRef.current = false;
+      if (rowRect.top < visibleTop + 2) {
+        targetScrollTop = container.scrollTop - (visibleTop - rowRect.top) - 2;
+      } else if (rowRect.bottom > visibleBottom - 2) {
+        targetScrollTop = container.scrollTop + (rowRect.bottom - visibleBottom) + 2;
+      }
+    } else {
+      const rowTopInScroll = container.scrollTop + (rowRect.top - containerRect.top);
+      const rowHeight = rowRect.height;
+      targetScrollTop =
+        rowTopInScroll - headerHeight - Math.max(0, (visibleHeight - rowHeight) / 2);
+    }
+
+    if (targetScrollTop !== null) {
+      const clampedTarget = Math.max(0, Math.min(maxScrollTop, targetScrollTop));
+      if (Math.abs(container.scrollTop - clampedTarget) > 1) {
+        const prefersReducedMotion =
+          typeof window !== 'undefined' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const behavior: ScrollBehavior =
+          isFirstScrollRef.current || prefersReducedMotion ? 'auto' : 'smooth';
+        container.scrollTo({ top: clampedTarget, behavior });
+      }
+    }
+
+    isFirstScrollRef.current = false;
+  }, [selectedInterval, selectedDayIndex, activeView]);
+
+  useEffect(() => {
+    if (activeView !== 'financial') {
+      isFirstYearlyScrollRef.current = true;
+      return;
+    }
+
+    const container = yearlyLedgerScrollRef.current;
+    const rowEl = yearRowRefs.current.get(selectedYear);
+    if (!container || !rowEl) return;
+
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    if (maxScrollTop <= 0) {
+      clickedFromYearlyLedgerRef.current = false;
+      isFirstYearlyScrollRef.current = false;
+      return;
+    }
+
+    const containerRect = container.getBoundingClientRect();
+    const rowRect = rowEl.getBoundingClientRect();
+    const headerHeight = yearlyLedgerTheadRef.current
+      ? yearlyLedgerTheadRef.current.getBoundingClientRect().height
+      : 0;
+
+    const visibleTop = containerRect.top + headerHeight;
+    const visibleBottom = containerRect.bottom;
+    const visibleHeight = Math.max(1, visibleBottom - visibleTop);
+
+    let targetScrollTop: number | null = null;
+
+    if (clickedFromYearlyLedgerRef.current) {
+      clickedFromYearlyLedgerRef.current = false;
+      if (rowRect.top < visibleTop + 2) {
+        targetScrollTop = container.scrollTop - (visibleTop - rowRect.top) - 2;
+      } else if (rowRect.bottom > visibleBottom - 2) {
+        targetScrollTop = container.scrollTop + (rowRect.bottom - visibleBottom) + 2;
+      }
+    } else {
+      const rowTopInScroll = container.scrollTop + (rowRect.top - containerRect.top);
+      const rowHeight = rowRect.height;
+      targetScrollTop =
+        rowTopInScroll - headerHeight - Math.max(0, (visibleHeight - rowHeight) / 2);
+    }
+
+    if (targetScrollTop !== null) {
+      const clampedTarget = Math.max(0, Math.min(maxScrollTop, targetScrollTop));
+      if (Math.abs(container.scrollTop - clampedTarget) > 1) {
+        const prefersReducedMotion =
+          typeof window !== 'undefined' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const behavior: ScrollBehavior =
+          isFirstYearlyScrollRef.current || prefersReducedMotion ? 'auto' : 'smooth';
+        container.scrollTo({ top: clampedTarget, behavior });
+      }
+    }
+
+    isFirstYearlyScrollRef.current = false;
+  }, [selectedYear, activeView, isCashFlowExpanded, financialAnalysis.cashFlowTimeline.length]);
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -340,9 +466,15 @@ export function DispatchLedgerTable({
                 </span>
               </div>
 
-              <div className="overflow-y-auto tech-scroll flex-1 min-h-[160px] lg:min-h-0">
+              <div
+                ref={ledgerScrollRef}
+                className="overflow-y-auto tech-scroll flex-1 min-h-[160px] lg:min-h-0"
+              >
                 <table className="w-full text-left border-collapse font-mono text-[11px] tabular-nums">
-                  <thead className="sticky top-0 bg-[#f6f5f2] dark:bg-[#111113] z-10">
+                  <thead
+                    ref={ledgerTheadRef}
+                    className="sticky top-0 bg-[#f6f5f2] dark:bg-[#111113] z-10"
+                  >
                     <tr className="border-b border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] text-[10.5px] text-[rgba(17,17,19,0.62)] dark:text-[rgba(242,239,235,0.56)]">
                       <th className="py-1.5 px-1 font-normal">Time</th>
                       <th className="py-1.5 px-1 text-right font-normal">Load</th>
@@ -361,10 +493,21 @@ export function DispatchLedgerTable({
                       return (
                         <tr
                           key={row.interval}
-                          onClick={() => onSelectInterval(row.interval)}
+                          ref={(el) => {
+                            if (el) {
+                              rowRefs.current.set(row.interval, el);
+                            } else {
+                              rowRefs.current.delete(row.interval);
+                            }
+                          }}
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            clickedFromLedgerRef.current = true;
+                            onSelectInterval(row.interval);
+                          }}
                           className={`cursor-pointer border-b border-[rgba(17,17,19,0.06)] dark:border-[rgba(242,239,235,0.04)] transition-colors ${
                             isSelected
-                              ? 'bg-[rgba(255,77,0,0.12)] dark:bg-[rgba(255,77,0,0.14)] text-[#111113] dark:text-[#f2efeb]'
+                              ? 'bg-[rgba(255,77,0,0.15)] dark:bg-[rgba(255,77,0,0.18)] text-[#111113] dark:text-[#f2efeb]'
                               : highlightWindow
                               ? 'bg-[rgba(255,77,0,0.04)] dark:bg-[rgba(255,77,0,0.03)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] text-[rgba(17,17,19,0.9)] dark:text-[rgba(242,239,235,0.9)]'
                               : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.03] text-[rgba(17,17,19,0.82)] dark:text-[rgba(242,239,235,0.82)]'
@@ -619,10 +762,16 @@ export function DispatchLedgerTable({
               </span>
             </div>
 
-            <div className="overflow-y-auto overflow-x-auto tech-scroll flex-1 min-h-0">
+            <div
+              ref={yearlyLedgerScrollRef}
+              className="overflow-y-auto overflow-x-auto tech-scroll flex-1 min-h-0"
+            >
               {isCashFlowExpanded ? (
                 <table className="w-full text-left border-collapse font-mono text-[11.5px] tabular-nums">
-                  <thead className="sticky top-0 bg-[#f6f5f2] dark:bg-[#111113] z-10">
+                  <thead
+                    ref={yearlyLedgerTheadRef}
+                    className="sticky top-0 bg-[#f6f5f2] dark:bg-[#111113] z-10"
+                  >
                     <tr className="border-b border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] text-[10.5px] uppercase tracking-[0.04em] text-[rgba(17,17,19,0.65)] dark:text-[rgba(242,239,235,0.6)]">
                       <th className="py-2 px-2 font-semibold whitespace-nowrap">Year</th>
                       <th className="py-2 px-2 text-right font-semibold whitespace-nowrap">
@@ -659,10 +808,21 @@ export function DispatchLedgerTable({
                       return (
                         <tr
                           key={r.year}
-                          onClick={() => onSelectYear(r.year)}
+                          ref={(el) => {
+                            if (el) {
+                              yearRowRefs.current.set(r.year, el);
+                            } else {
+                              yearRowRefs.current.delete(r.year);
+                            }
+                          }}
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            clickedFromYearlyLedgerRef.current = true;
+                            onSelectYear(r.year);
+                          }}
                           className={`cursor-pointer border-b border-[rgba(17,17,19,0.06)] dark:border-[rgba(242,239,235,0.04)] transition-colors ${
                             isSelected
-                              ? 'bg-[rgba(255,77,0,0.12)] dark:bg-[rgba(255,77,0,0.14)] text-[#111113] dark:text-[#f2efeb]'
+                              ? 'bg-[rgba(255,77,0,0.15)] dark:bg-[rgba(255,77,0,0.18)] text-[#111113] dark:text-[#f2efeb]'
                               : r.year === 0
                               ? 'bg-[rgba(255,77,0,0.06)] dark:bg-[rgba(255,77,0,0.08)] hover:bg-[rgba(255,77,0,0.1)] dark:hover:bg-[rgba(255,77,0,0.12)] text-[#111113] dark:text-[#f2efeb]'
                               : isBreakEven
@@ -745,7 +905,10 @@ export function DispatchLedgerTable({
                 </table>
               ) : (
                 <table className="w-full text-left border-collapse font-mono text-[10px] tabular-nums">
-                  <thead className="sticky top-0 bg-[#f6f5f2] dark:bg-[#111113] z-10">
+                  <thead
+                    ref={yearlyLedgerTheadRef}
+                    className="sticky top-0 bg-[#f6f5f2] dark:bg-[#111113] z-10"
+                  >
                     <tr className="border-b border-[rgba(17,17,19,0.14)] dark:border-[rgba(242,239,235,0.12)] text-[rgba(17,17,19,0.62)] dark:text-[rgba(242,239,235,0.56)]">
                       <th className="py-1.5 px-0.5 font-normal">Yr</th>
                       <th className="py-1.5 px-0.5 text-right font-normal">Gross</th>
@@ -781,11 +944,22 @@ export function DispatchLedgerTable({
                       return (
                         <tr
                           key={r.year}
+                          ref={(el) => {
+                            if (el) {
+                              yearRowRefs.current.set(r.year, el);
+                            } else {
+                              yearRowRefs.current.delete(r.year);
+                            }
+                          }}
+                          aria-selected={isSelected}
                           title={tooltip}
-                          onClick={() => onSelectYear(r.year)}
+                          onClick={() => {
+                            clickedFromYearlyLedgerRef.current = true;
+                            onSelectYear(r.year);
+                          }}
                           className={`cursor-pointer border-b border-[rgba(17,17,19,0.06)] dark:border-[rgba(242,239,235,0.04)] transition-colors ${
                             isSelected
-                              ? 'bg-[rgba(255,77,0,0.12)] dark:bg-[rgba(255,77,0,0.14)] text-[#111113] dark:text-[#f2efeb]'
+                              ? 'bg-[rgba(255,77,0,0.15)] dark:bg-[rgba(255,77,0,0.18)] text-[#111113] dark:text-[#f2efeb]'
                               : r.year === 0
                               ? 'bg-[rgba(255,77,0,0.06)] dark:bg-[rgba(255,77,0,0.08)] hover:bg-[rgba(255,77,0,0.1)] dark:hover:bg-[rgba(255,77,0,0.12)] text-[#111113] dark:text-[#f2efeb]'
                               : isBreakEven

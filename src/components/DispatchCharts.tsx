@@ -74,6 +74,7 @@ export function DispatchCharts({
   const card1Ref = useRef<HTMLDivElement | null>(null);
   const header1Ref = useRef<HTMLDivElement | null>(null);
   const header2Ref = useRef<HTMLDivElement | null>(null);
+  const isScrubbingRef = useRef<boolean>(false);
 
   useLayoutEffect(() => {
     const section = sectionRef.current;
@@ -105,7 +106,7 @@ export function DispatchCharts({
       const availParentHeight = parent.clientHeight;
       if (availWidth <= 0 || availParentHeight <= 0) return;
 
-      const header1H = header1Ref.current?.offsetHeight ?? 24;
+      const header1H = header1Ref.current?.offsetHeight ?? 44;
       const header2H = header2Ref.current?.offsetHeight ?? 20;
       // Each card has py-1.5 (12px) + gap-1 (4px) + 3px buffer = 19px; 1px divider handled via flex split
       const card1SvgAvail = Math.max(0, availParentHeight * (1.35 / 2.35) - header1H - 19);
@@ -271,13 +272,13 @@ export function DispatchCharts({
     .map((r) => `${xForInterval2(r.interval).toFixed(1)},${yForSoc2(r.socEndPct).toFixed(1)}`)
     .join(' ');
 
-  const handleSvgMouseMove = (
+  const getIntervalFromMouseEvent = (
     e: React.MouseEvent<SVGSVGElement>,
     padLeft: number,
     plotWidth: number,
     svgWidth: number,
     svgHeight: number
-  ) => {
+  ): number => {
     const rect = e.currentTarget.getBoundingClientRect();
     const scale = Math.min(rect.width / svgWidth, rect.height / svgHeight);
     const renderedW = svgWidth * scale;
@@ -285,8 +286,81 @@ export function DispatchCharts({
     const relX = ((e.clientX - rect.left - offsetX) / Math.max(1, renderedW)) * svgWidth;
     const clamped = Math.max(padLeft, Math.min(padLeft + plotWidth, relX));
     const idx = Math.round(((clamped - padLeft) / plotWidth) * lastIndex);
-    setHoveredInterval(Math.max(0, Math.min(lastIndex, idx)));
+    return Math.max(0, Math.min(lastIndex, idx));
   };
+
+  const handleSvgMouseDown = (
+    e: React.MouseEvent<SVGSVGElement>,
+    padLeft: number,
+    plotWidth: number,
+    svgWidth: number,
+    svgHeight: number
+  ) => {
+    if (e.button !== 0) return;
+    const idx = getIntervalFromMouseEvent(e, padLeft, plotWidth, svgWidth, svgHeight);
+    isScrubbingRef.current = true;
+    setHoveredInterval(idx);
+    onSelectInterval(idx);
+  };
+
+  const handleSvgMouseMove = (
+    e: React.MouseEvent<SVGSVGElement>,
+    padLeft: number,
+    plotWidth: number,
+    svgWidth: number,
+    svgHeight: number
+  ) => {
+    const idx = getIntervalFromMouseEvent(e, padLeft, plotWidth, svgWidth, svgHeight);
+    setHoveredInterval(idx);
+    if (isScrubbingRef.current) {
+      if ((e.buttons & 1) === 1) {
+        onSelectInterval(idx);
+      } else {
+        isScrubbingRef.current = false;
+      }
+    }
+  };
+
+  const handleSvgMouseUp = () => {
+    isScrubbingRef.current = false;
+  };
+
+  const handleSvgMouseLeave = () => {
+    isScrubbingRef.current = false;
+    setHoveredInterval(null);
+  };
+
+  const handleSvgClick = (
+    e: React.MouseEvent<SVGSVGElement>,
+    padLeft: number,
+    plotWidth: number,
+    svgWidth: number,
+    svgHeight: number
+  ) => {
+    const idx = getIntervalFromMouseEvent(e, padLeft, plotWidth, svgWidth, svgHeight);
+    onSelectInterval(idx);
+  };
+
+  const isHovering = hoveredInterval !== null;
+  const activeTimeLabel = formatIntervalLabel(activeRow.interval, timeConvention);
+  const bessFormatted =
+    Math.abs(activeRow.bessKw) < 0.05
+      ? '0.0'
+      : activeRow.bessKw > 0
+      ? `+${activeRow.bessKw.toFixed(1)}`
+      : activeRow.bessKw.toFixed(1);
+  const netFormatted =
+    Math.abs(activeRow.netAfterKw) < 0.05 ? '0.0' : activeRow.netAfterKw.toFixed(1);
+  const bessTelemetryColorClass = activeRow.socFloorHit
+    ? 'text-[#e04400] dark:text-[#ff4d00]'
+    : activeRow.bessKw < -0.05
+    ? 'text-emerald-700 dark:text-emerald-400'
+    : activeRow.bessKw > 0.05
+    ? 'text-sky-700 dark:text-sky-400'
+    : 'text-[#111113] dark:text-[#f2efeb]';
+  const netTelemetryColorClass = activeRow.aboveCap
+    ? 'text-[#e04400] dark:text-[#ff4d00]'
+    : 'text-[#111113] dark:text-[#f2efeb]';
 
   const sharedSvgStyle = chartLayout.sharedSvgWidthPx
     ? { width: `${chartLayout.sharedSvgWidthPx}px`, maxWidth: '100%' }
@@ -304,14 +378,58 @@ export function DispatchCharts({
         ref={card1Ref}
         className="px-3.5 py-1.5 flex flex-col gap-1 lg:flex-[1.35] lg:min-h-0"
       >
-        <div
-          ref={header1Ref}
-          className="flex flex-wrap items-center justify-between gap-2 shrink-0"
-        >
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[rgba(17,17,19,0.68)] dark:text-[rgba(242,239,235,0.65)]">
-              24h Dispatch Curves (30m)
-            </span>
+        <div ref={header1Ref} className="flex flex-col gap-1 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-[rgba(17,17,19,0.68)] dark:text-[rgba(242,239,235,0.65)]">
+                24h Dispatch Curves (30m)
+              </span>
+              {summary.isPeakWindowActive && (
+                <span className="font-mono text-[10px] uppercase tracking-[0.05em] px-1.5 py-0.5 leading-none bg-[rgba(255,77,0,0.12)] dark:bg-[rgba(255,77,0,0.16)] text-[#e04400] dark:text-[#ff4d00] tabular-nums">
+                  PEAK {peakWindowLabel}
+                </span>
+              )}
+            </div>
+
+            {/* Live Interval Telemetry Readout (HOVER / SEL) */}
+            <div
+              aria-live="polite"
+              className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 ml-auto font-mono text-[10px] uppercase tracking-[0.04em] tabular-nums leading-tight"
+            >
+              <span
+                className={`whitespace-nowrap font-bold ${
+                  isHovering
+                    ? 'text-[#e04400] dark:text-[#ff4d00]'
+                    : 'text-[#111113] dark:text-[#f2efeb]'
+                }`}
+              >
+                {activeTimeLabel} {isHovering ? '(HOVER)' : '(SEL)'}
+              </span>
+              <span className="whitespace-nowrap text-[rgba(17,17,19,0.68)] dark:text-[rgba(242,239,235,0.65)]">
+                LOAD{' '}
+                <strong className="font-bold text-[#111113] dark:text-[#f2efeb]">
+                  {activeRow.loadKw.toFixed(1)}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap text-[rgba(17,17,19,0.68)] dark:text-[rgba(242,239,235,0.65)]">
+                PV{' '}
+                <strong className="font-bold text-amber-700 dark:text-amber-300">
+                  {activeRow.pvKw.toFixed(1)}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap text-[rgba(17,17,19,0.68)] dark:text-[rgba(242,239,235,0.65)]">
+                BESS <strong className={`font-bold ${bessTelemetryColorClass}`}>{bessFormatted}</strong>
+              </span>
+              <span className="whitespace-nowrap text-[rgba(17,17,19,0.68)] dark:text-[rgba(242,239,235,0.65)]">
+                NET <strong className={`font-bold ${netTelemetryColorClass}`}>{netFormatted}</strong>
+              </span>
+              <span className="whitespace-nowrap text-[rgba(17,17,19,0.68)] dark:text-[rgba(242,239,235,0.65)]">
+                SOC{' '}
+                <strong className="font-bold text-violet-700 dark:text-violet-300">
+                  {activeRow.socEndPct.toFixed(1)}%
+                </strong>
+              </span>
+            </div>
           </div>
 
           {/* Compact Layer Toggles */}
@@ -381,11 +499,11 @@ export function DispatchCharts({
             viewBox={`0 0 ${w1} ${h1}`}
             style={sharedSvgStyle}
             className="w-full h-auto block mx-auto cursor-crosshair select-none"
+            onMouseDown={(e) => handleSvgMouseDown(e, pad1.left, plotW1, w1, h1)}
             onMouseMove={(e) => handleSvgMouseMove(e, pad1.left, plotW1, w1, h1)}
-            onMouseLeave={() => setHoveredInterval(null)}
-            onClick={() => {
-              if (hoveredInterval !== null) onSelectInterval(hoveredInterval);
-            }}
+            onMouseUp={handleSvgMouseUp}
+            onMouseLeave={handleSvgMouseLeave}
+            onClick={(e) => handleSvgClick(e, pad1.left, plotW1, w1, h1)}
             role="img"
             aria-label="24-hour 30-minute commercial load, solar PV, and net grid demand before and after BESS peak shaving"
           >
@@ -672,11 +790,11 @@ export function DispatchCharts({
             viewBox={`0 0 ${w2} ${h2}`}
             style={sharedSvgStyle}
             className="w-full h-auto block mx-auto cursor-crosshair select-none"
+            onMouseDown={(e) => handleSvgMouseDown(e, pad2.left, plotW2, w2, h2)}
             onMouseMove={(e) => handleSvgMouseMove(e, pad2.left, plotW2, w2, h2)}
-            onMouseLeave={() => setHoveredInterval(null)}
-            onClick={() => {
-              if (hoveredInterval !== null) onSelectInterval(hoveredInterval);
-            }}
+            onMouseUp={handleSvgMouseUp}
+            onMouseLeave={handleSvgMouseLeave}
+            onClick={(e) => handleSvgClick(e, pad2.left, plotW2, w2, h2)}
             role="img"
             aria-label="Half-hourly BESS charge and discharge power and BESS state of charge percentage"
           >
